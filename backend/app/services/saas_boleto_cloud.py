@@ -249,9 +249,29 @@ def vincular_cliente(db: Session, cliente_saas_id: int, data: BoletoVinculoCreat
         notas=(data.notas or "").strip() or None,
     )
     db.add(row)
+    db.flush()
+
+    # Opção A (#365): espelha API Key na config local deste banco (útil quando o
+    # control-plane também fatura, e nos testes). Instâncias remotas puxam via
+    # GET /saas/boleto-cloud/emissao-credencial com o token de ingest.
+    try:
+        from app.services.cobranca.faturamento_cobranca import aplicar_espelho_pool
+        from app.services.secret_box import decrypt_str
+
+        if (pool.api_key_cifrada or "").strip():
+            api_key = decrypt_str(pool.api_key_cifrada)
+            aplicar_espelho_pool(
+                db,
+                api_key=api_key,
+                api_base_url=pool.api_base_url or BOLETO_CLOUD_URL_SANDBOX,
+                pool_id=pool.id,
+                pool_apelido=pool.apelido,
+            )
+    except Exception as e:
+        logger.info("boleto_espelho_apos_vinculo_falhou: %s", type(e).__name__)
+
     db.commit()
     db.refresh(row)
-    # lazy load
     _ = row.pool
     _ = row.cliente
     return _vinculo_to_read(row)
@@ -268,6 +288,32 @@ def vinculo_ativo_do_cliente(db: Session, cliente_saas_id: int) -> BoletoPoolVin
         if _vinculo_ativo_agora(v):
             return v
     return None
+
+
+def obter_credencial_emissao(db: Session, cliente: ClienteSaaS) -> dict:
+    """Devolve a API Key do pool ativo para a instância puxar (#365 opção A)."""
+    vinculo = vinculo_ativo_do_cliente(db, cliente.id)
+    if vinculo is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Cliente sem pool Boleto Cloud vinculado no momento.",
+        )
+    pool = vinculo.pool or obter_pool(db, vinculo.pool_id)
+    if not pool.ativo:
+        raise HTTPException(status_code=400, detail="O pool vinculado está inativo.")
+    if not (pool.api_key_cifrada or "").strip():
+        raise HTTPException(status_code=400, detail="O pool vinculado não tem API Key.")
+    try:
+        api_key = decrypt_str(pool.api_key_cifrada)
+    except ValueError as e:
+        raise HTTPException(status_code=500, detail="API Key do pool ilegível.") from e
+    return {
+        "api_key": api_key,
+        "api_base_url": pool.api_base_url or BOLETO_CLOUD_URL_SANDBOX,
+        "provedor": "boleto_cloud",
+        "pool_id": pool.id,
+        "pool_apelido": pool.apelido,
+    }
 
 
 # --- Compatibilidade piloto (primeiro pool) ---

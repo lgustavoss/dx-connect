@@ -343,6 +343,53 @@ def exportar_titulos_csv(
     )
 
 
+@router.post("/titulos/{titulo_id}/gerar-boleto", response_model=TituloReceberRead)
+def gerar_boleto(
+    titulo_id: int,
+    db: Session = Depends(get_db),
+    atendente: Atendente = Depends(exigir_faturamento("faturamento.gerar")),
+):
+    """Emite boleto no provedor e anexa o PDF à fatura (#365). Idempotente."""
+    from app.services.cobranca.boleto_emissao import gerar_boleto_titulo
+
+    resultado = gerar_boleto_titulo(db, titulo_id, ator=atendente)
+    row = resultado.titulo
+    if not resultado.ok:
+        registrar_audit(
+            db,
+            "faturamento_titulo",
+            row.id,
+            "update",
+            atendente.id,
+            payload={
+                "acao": "gerar_boleto_erro",
+                "boleto_status": row.boleto_status,
+                "boleto_ultimo_erro": (row.boleto_ultimo_erro or "")[:500],
+            },
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=resultado.status_code or 502,
+            detail=resultado.detalhe or "Falha ao gerar o boleto.",
+        )
+    registrar_audit(
+        db,
+        "faturamento_titulo",
+        row.id,
+        "update",
+        atendente.id,
+        payload={
+            "acao": "gerar_boleto",
+            # boleto_token é redigido pelo sanitize_audit (chave contém "token").
+            "boleto_token": row.boleto_token,
+            "boleto_status": row.boleto_status,
+            "boleto_ultimo_erro": row.boleto_ultimo_erro,
+        },
+    )
+    db.commit()
+    return svc.titulo_para_read(db, svc.obter_titulo(db, row.id))
+
+
 @router.post("/titulos/{titulo_id}/baixar", response_model=TituloReceberRead)
 def baixar_titulo(
     titulo_id: int,
