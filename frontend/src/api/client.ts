@@ -3934,6 +3934,15 @@ export namespace Faturamento {
     baixado_por_id?: number | null;
     baixado_por_nome?: string | null;
     baixado_em?: string | null;
+    /** Emissão Boleto Cloud (#365) — token não vem na API. */
+    boleto_provedor?: string | null;
+    boleto_linha_digitavel?: string | null;
+    boleto_codigo_barras?: string | null;
+    boleto_pix_copia_cola?: string | null;
+    boleto_status?: string | null;
+    boleto_gerado_em?: string | null;
+    boleto_ultimo_erro?: string | null;
+    boleto_gerado?: boolean;
   }
   export interface ContratoElegivel {
     id: number;
@@ -4107,6 +4116,8 @@ export const faturamento = {
       method: 'POST',
       body: JSON.stringify({ motivo: motivo?.trim() || null }),
     }),
+  gerarBoleto: (id: number) =>
+    api<Faturamento.Titulo>(`/faturamento/titulos/${id}/gerar-boleto`, { method: 'POST' }),
 };
 
 export namespace ImplantacaoChecklist {

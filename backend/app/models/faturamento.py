@@ -174,6 +174,15 @@ class TituloReceber(Base):
     baixa_observacao = Column(Text, nullable=True)
     baixado_por_id = Column(Integer, ForeignKey("atendentes.id", ondelete="SET NULL"), nullable=True)
     baixado_em = Column(DateTime(timezone=True), nullable=True)
+    # Emissão Boleto Cloud (#365) — preferir no título (quem recebe a baixa).
+    boleto_token = Column(String(120), nullable=True)
+    boleto_provedor = Column(String(40), nullable=True)
+    boleto_linha_digitavel = Column(String(60), nullable=True)
+    boleto_codigo_barras = Column(String(60), nullable=True)
+    boleto_pix_copia_cola = Column(Text, nullable=True)
+    boleto_status = Column(String(40), nullable=True)
+    boleto_gerado_em = Column(DateTime(timezone=True), nullable=True)
+    boleto_ultimo_erro = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
@@ -181,3 +190,23 @@ class TituloReceber(Base):
     contrato = relationship("Contrato")
     empresa = relationship("Empresa")
     baixado_por = relationship("Atendente", foreign_keys=[baixado_por_id])
+
+
+BOLETO_CLOUD_URL_SANDBOX = "https://sandbox.boletocloud.com/api/v1"
+PROVEDOR_BOLETO_CLOUD = "boleto_cloud"
+
+
+class FaturamentoCobranca(Base):
+    """Singleton da instância: API Key espelhada do pool Ops (#365 / opção A)."""
+
+    __tablename__ = "faturamento_cobranca"
+
+    id = Column(Integer, primary_key=True)
+    provedor = Column(String(40), nullable=False, default=PROVEDOR_BOLETO_CLOUD)
+    api_base_url = Column(String(255), nullable=False, default=BOLETO_CLOUD_URL_SANDBOX)
+    api_key_cifrada = Column(Text, nullable=True)
+    pool_id_origem = Column(Integer, nullable=True)
+    pool_apelido = Column(String(120), nullable=True)
+    ativo = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())

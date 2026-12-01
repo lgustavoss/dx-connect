@@ -59,16 +59,28 @@ function irParaAnexosDaFatura(
   if (onVerAnexos && t.fatura_id != null) onVerAnexos(t.fatura_id)
 }
 
+async function copiarTexto(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function TitulosReceber({
   titulos,
   loading,
   podeBaixar,
+  podeGerar = false,
   onAtualizado,
   onVerAnexos,
 }: {
   titulos: Faturamento.Titulo[]
   loading: boolean
   podeBaixar: boolean
+  /** Emite boleto no provedor (#365 / #368A). */
+  podeGerar?: boolean
   onAtualizado: (titulo: Faturamento.Titulo) => void
   /** Abre a aba Faturas já na fatura do título, para anexar o boleto (#1387). */
   onVerAnexos?: (faturaId: number) => void
@@ -86,6 +98,24 @@ export function TitulosReceber({
   const [acao, setAcao] = useState<{ tipo: 'cancelar' | 'estornar'; id: number } | null>(null)
   const [motivoAcao, setMotivoAcao] = useState('')
   const [savingAcao, setSavingAcao] = useState(false)
+  const [gerandoId, setGerandoId] = useState<number | null>(null)
+
+  async function gerarBoleto(t: Faturamento.Titulo) {
+    setGerandoId(t.id)
+    try {
+      const atual = await faturamento.gerarBoleto(t.id)
+      onAtualizado(atual)
+      if (atual.boleto_ultimo_erro && !atual.boleto_gerado) {
+        toast.showWarning(atual.boleto_ultimo_erro)
+      } else {
+        toast.showSuccess('Boleto gerado. A linha digitável e o PDF já estão disponíveis.')
+      }
+    } catch (err) {
+      toast.showWarning(mensagemFalhaParaToast(err, 'Não foi possível gerar o boleto.'))
+    } finally {
+      setGerandoId(null)
+    }
+  }
 
   const tituloBaixa = baixaId == null ? null : (titulos.find((t) => t.id === baixaId) ?? null)
   const exigeExcecaoSemBoleto = tituloBaixa != null && semBoleto(tituloBaixa)
@@ -329,6 +359,16 @@ export function TitulosReceber({
                       {t.status === 'pago' && t.pago_em ? (
                         <p className="mt-1 text-xs text-slate-500">Pago em {formatDate(t.pago_em)}</p>
                       ) : null}
+                      {t.boleto_gerado ? (
+                        <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">
+                          Boleto {t.boleto_status || 'emitido'}
+                        </p>
+                      ) : null}
+                      {t.boleto_status === 'erro' && t.boleto_ultimo_erro ? (
+                        <p className="mt-1 max-w-[14rem] truncate text-xs text-red-600 dark:text-red-400" title={t.boleto_ultimo_erro}>
+                          Erro no boleto
+                        </p>
+                      ) : null}
                       {semBoleto(t) ? (
                         <div className="mt-1">
                           {onVerAnexos ? (
@@ -350,6 +390,28 @@ export function TitulosReceber({
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-2">
+                        {podeGerar && (t.status === 'aberto' || t.status === 'vencido') && !t.boleto_gerado ? (
+                          <Button
+                            variant="secondary"
+                            disabled={gerandoId === t.id}
+                            loading={gerandoId === t.id}
+                            onClick={() => void gerarBoleto(t)}
+                          >
+                            {t.boleto_status === 'erro' ? 'Tentar de novo' : 'Gerar boleto'}
+                          </Button>
+                        ) : null}
+                        {t.boleto_linha_digitavel ? (
+                          <Button
+                            variant="ghost"
+                            onClick={() => {
+                              void copiarTexto(t.boleto_linha_digitavel || '').then((ok) => {
+                                toast.showSuccess(ok ? 'Linha digitável copiada.' : 'Não foi possível copiar.')
+                              })
+                            }}
+                          >
+                            Copiar linha
+                          </Button>
+                        ) : null}
                         {podeBaixar && (t.status === 'aberto' || t.status === 'vencido') ? (
                           semBoleto(t) && !podeExcecaoSemBoleto ? (
                             <>
@@ -392,7 +454,9 @@ export function TitulosReceber({
                             Cancelar
                           </Button>
                         ) : null}
-                        {!podeBaixar || !['aberto', 'vencido', 'pago'].includes(t.status) ? (
+                        {!podeBaixar &&
+                        !(podeGerar && (t.status === 'aberto' || t.status === 'vencido') && !t.boleto_gerado) &&
+                        !t.boleto_linha_digitavel ? (
                           <span className="text-xs text-slate-400">—</span>
                         ) : null}
                       </div>
