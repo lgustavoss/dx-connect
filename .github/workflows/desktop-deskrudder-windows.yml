@@ -1,4 +1,4 @@
-﻿# Setup do ATENDENTE: painel DeskRudder + Acesso Remoto embutido.
+# Setup do ATENDENTE: painel DeskRudder + Acesso Remoto embutido.
 # Rápido: só monta o Electron e baixa o remoto já publicado.
 #
 # Pré-requisito (1.ª vez ou ao atualizar o remoto):
@@ -39,7 +39,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
