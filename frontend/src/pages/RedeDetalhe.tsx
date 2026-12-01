@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useMemo, useCallback } from 'react'
+﻿import { useRef, useState, useEffect, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import {
   ApiError,
@@ -24,6 +24,7 @@ import { Button } from '../components/ui/Button'
 import { VoltarButton } from '../components/ui/VoltarButton'
 import { Input } from '../components/ui/Input'
 import { FormSection } from '../components/ui/FormSection'
+import { InlineCadastroFooter } from '../components/ui/InlineCadastroPanel'
 import {
   EMPRESA_HINT_ATIVA,
   EMPRESA_SECAO_DOCUMENTO_NOMES,
@@ -462,6 +463,8 @@ export function RedeDetalhe() {
   }, [])
 
   function openNovaEmpresa() {
+    buscaCnpjAtual.current += 1
+    setLoadingCnpjEmpresa(false)
     setEditingEmpresaId(null)
     setModoEmpresa('create')
     setCnpjCpfEmpresa('')
@@ -501,6 +504,8 @@ export function RedeDetalhe() {
   }
 
   function openEditEmpresa(e: Empresas.Empresa) {
+    buscaCnpjAtual.current += 1
+    setLoadingCnpjEmpresa(false)
     setEditingEmpresaId(e.id)
     setModoEmpresa('edit')
     setCnpjCpfEmpresa(e.cnpj_cpf ? maskCnpjCpf(e.cnpj_cpf) : '')
@@ -543,15 +548,19 @@ export function RedeDetalhe() {
     navigate(`/empresas/${e.id}`, { state: { voltarPara: `/redes/${redeId}` } })
   }
 
-  async function handleConsultarCnpjEmpresa() {
-    const d = digitsOnly(cnpjCpfEmpresa)
-    if (!isCnpj(cnpjCpfEmpresa)) {
+  const buscaCnpjAtual = useRef(0)
+
+  async function handleConsultarCnpjEmpresa(documento: string) {
+    const d = digitsOnly(documento)
+    if (!isCnpj(documento)) {
       toast.showWarning('Informe um CNPJ com 14 dígitos para consultar.')
       return
     }
+    const busca = ++buscaCnpjAtual.current
     setLoadingCnpjEmpresa(true)
     try {
       const data = await empresas.consultarCnpj(d)
+      if (busca !== buscaCnpjAtual.current) return
       setRazaoSocialEmpresa(data.razao_social ?? '')
       setNomeFantasiaEmpresa(data.nome_fantasia ?? '')
       setEnderecoEmpresa(data.endereco ?? '')
@@ -565,9 +574,10 @@ export function RedeDetalhe() {
       setTelefoneEmpresa(maskTelefoneBr(data.telefone ?? ''))
       toast.showSuccess('Dados preenchidos.')
     } catch (err) {
+      if (busca !== buscaCnpjAtual.current) return
       toast.showError(mensagemFalhaParaToast(err, 'Erro ao consultar CNPJ.'))
     } finally {
-      setLoadingCnpjEmpresa(false)
+      if (busca === buscaCnpjAtual.current) setLoadingCnpjEmpresa(false)
     }
   }
 
@@ -1287,7 +1297,7 @@ export function RedeDetalhe() {
             </div>
           ) : (
             <form onSubmit={handleSubmitEmpresa} className="space-y-5 sm:space-y-6">
-              <div className="space-y-5 pb-24 sm:space-y-6">
+              <div className="space-y-5 pb-32 sm:space-y-6">
                 <FormSection title="Classificação">
                   <Select
                     label="Tipo de negócio"
@@ -1315,11 +1325,18 @@ export function RedeDetalhe() {
                       inputMode="numeric"
                       placeholder="00.000.000/0001-00"
                       value={cnpjCpfEmpresa}
-                      onChange={(e) => setCnpjCpfEmpresa(maskCnpjCpf(e.target.value))}
+                      onChange={(e) => {
+                      const documento = maskCnpjCpf(e.target.value)
+                      setCnpjCpfEmpresa(documento)
+                      if (digitsOnly(documento) === digitsOnly(cnpjCpfEmpresa)) return
+                      buscaCnpjAtual.current += 1
+                      setLoadingCnpjEmpresa(false)
+                      if (isCnpj(documento)) void handleConsultarCnpjEmpresa(documento)
+                    }}
                       endAdornment={
                         <button
                           type="button"
-                          onClick={handleConsultarCnpjEmpresa}
+                          onClick={() => void handleConsultarCnpjEmpresa(cnpjCpfEmpresa)}
                           disabled={loadingCnpjEmpresa}
                           className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:pointer-events-none disabled:opacity-45 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                           aria-label="Consultar CNPJ na Receita"
@@ -1419,7 +1436,7 @@ export function RedeDetalhe() {
                       placeholder="000.000.000-00"
                       maxLength={14}
                       value={respLegalCpf}
-                      onChange={(e) => setRespLegalCpf(maskCnpjCpf(e.target.value))}
+                      onChange={(e) => setRespLegalCpf(maskCnpjCpf(digitsOnly(e.target.value).slice(0, 11)))}
                     />
                     <Input label="RG" value={respLegalRg} onChange={(e) => setRespLegalRg(e.target.value)} />
                   </div>
@@ -1518,21 +1535,7 @@ export function RedeDetalhe() {
                 </FormSection>
               </div>
 
-              <div className="sticky bottom-0 -mx-6 border-t border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                  <Button
-                    type="button"
-                    variant="cancel"
-                    className="w-full sm:w-auto"
-                    onClick={() => setModalEmpresa(false)}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button type="submit" loading={savingEmpresa} className="w-full sm:w-auto">
-                    Salvar
-                  </Button>
-                </div>
-              </div>
+              <InlineCadastroFooter onCancel={() => setModalEmpresa(false)} saving={savingEmpresa} />
             </form>
           )}
         </Card>
@@ -1686,7 +1689,7 @@ export function RedeDetalhe() {
                 Rede: <span className="font-medium text-slate-800">{rede.nome}</span> — o vínculo será apenas com empresas desta rede.
               </p>
               <form onSubmit={handleSubmitFuncionario}>
-                <div className="space-y-6">
+                <div className="space-y-6 pb-32">
                   <FormSection
                     title={
                       dadosFuncionarioAberto || !nomeFuncionario.trim()
@@ -1843,16 +1846,7 @@ export function RedeDetalhe() {
                   </FormSection>
                 </div>
 
-                <div className="sticky bottom-0 -mx-6 mt-6 border-t border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
-                  <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    <Button type="button" variant="cancel" className="w-full sm:w-auto" onClick={() => fecharModalFuncionario()}>
-                      Cancelar
-                    </Button>
-                    <Button type="submit" loading={savingFuncionario} className="w-full sm:w-auto">
-                      Salvar
-                    </Button>
-                  </div>
-                </div>
+                <InlineCadastroFooter onCancel={fecharModalFuncionario} saving={savingFuncionario} />
               </form>
           </>
         </Card>

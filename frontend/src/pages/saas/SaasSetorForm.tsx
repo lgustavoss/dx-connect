@@ -122,7 +122,7 @@ export function SaasSetorForm() {
 
   return (
     <CadastroFormPageShell onVoltar={voltarAnterior}>
-      <form onSubmit={(ev) => void onSubmit(ev)} className="space-y-4">
+      <form onSubmit={(ev) => void onSubmit(ev)} className="space-y-4 pb-32">
         <FormSection
           title={isEdit ? 'Editar setor' : 'Novo setor'}
           description="Cargo da equipe DeskRudder (ex.: Admin, Desenvolvimento, Comercial). Sem ordem fixa — a lista é alfabética."

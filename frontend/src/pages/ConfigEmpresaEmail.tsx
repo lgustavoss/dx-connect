@@ -166,14 +166,18 @@ export function ConfigEmpresaEmail({ embedded = false, section }: ConfigEmpresaE
     }
   }, [logoBlobUrl, logoPreviewUrl])
 
-  async function consultarCnpjReceita() {
-    if (!isCnpj(cnpj)) {
+  const buscaCnpjAtual = useRef(0)
+
+  async function consultarCnpjReceita(documento: string) {
+    if (!isCnpj(documento)) {
       toast.showWarning('Informe um CNPJ com 14 dígitos para consultar.')
       return
     }
+    const busca = ++buscaCnpjAtual.current
     setLoadingCnpjConsulta(true)
     try {
-      const data = await empresas.consultarCnpj(digitsOnly(cnpj))
+      const data = await empresas.consultarCnpj(digitsOnly(documento))
+      if (busca !== buscaCnpjAtual.current) return
       setRazaoSocial((data.razao_social ?? '').trim())
       setNomeFantasia((data.nome_fantasia ?? '').trim())
       setEmailEmpresa((data.email ?? '').trim())
@@ -185,12 +189,12 @@ export function ConfigEmpresaEmail({ embedded = false, section }: ConfigEmpresaE
       setCidade((data.cidade ?? '').trim())
       setEstado((data.estado ?? '').trim().toUpperCase().slice(0, 2))
       setCep(data.cep ? maskCep(digitsOnly(data.cep)) : '')
-      setCnpj(maskCnpjCpf(digitsOnly(cnpj)))
       toast.showSuccess('Dados preenchidos a partir da Receita Federal.')
     } catch (err) {
+      if (busca !== buscaCnpjAtual.current) return
       toast.showError(mensagemFalhaParaToast(err, 'Erro ao consultar CNPJ.'))
     } finally {
-      setLoadingCnpjConsulta(false)
+      if (busca === buscaCnpjAtual.current) setLoadingCnpjConsulta(false)
     }
   }
 
@@ -443,7 +447,14 @@ export function ConfigEmpresaEmail({ embedded = false, section }: ConfigEmpresaE
                   <input
                     id="ce-cnpj"
                     value={cnpj}
-                    onChange={(e) => setCnpj(maskCnpjCpf(e.target.value))}
+                    onChange={(e) => {
+                      const documento = maskCnpjCpf(e.target.value)
+                      setCnpj(documento)
+                      if (digitsOnly(documento) === digitsOnly(cnpj)) return
+                      buscaCnpjAtual.current += 1
+                      setLoadingCnpjConsulta(false)
+                      if (isCnpj(documento)) void consultarCnpjReceita(documento)
+                    }}
                     disabled={cnpjImutavel}
                     inputMode="numeric"
                     placeholder="00.000.000/0001-00"
@@ -453,7 +464,7 @@ export function ConfigEmpresaEmail({ embedded = false, section }: ConfigEmpresaE
                   {!cnpjImutavel ? (
                     <button
                       type="button"
-                      onClick={() => void consultarCnpjReceita()}
+                      onClick={() => void consultarCnpjReceita(cnpj)}
                       disabled={loadingCnpjConsulta}
                       className="absolute right-1.5 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/30 disabled:pointer-events-none disabled:opacity-45 dark:text-slate-400 dark:hover:bg-white/70 dark:hover:text-slate-200"
                       aria-label="Consultar CNPJ na Receita Federal"

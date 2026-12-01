@@ -121,7 +121,7 @@ export function TipoNegocioForm() {
     <CadastroFormPageShell onVoltar={voltarAnterior}>
       <Card title={isEdit ? 'Editar tipo' : 'Novo tipo de negócio'}>
         <form onSubmit={handleSubmit}>
-          <div className="space-y-6">
+          <div className="space-y-6 pb-32">
             <FormSection title="Dados do tipo de negócio">
               <Input label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} required />
             </FormSection>

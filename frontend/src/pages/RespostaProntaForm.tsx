@@ -153,7 +153,7 @@ export function RespostaProntaForm() {
     <CadastroFormPageShell onVoltar={voltarAnterior}>
       <Card title={isEdit ? 'Editar resposta pronta' : 'Nova resposta pronta'}>
         <form onSubmit={handleSubmit}>
-          <div className="space-y-6">
+          <div className="space-y-6 pb-32">
             <FormSection title="Conteúdo">
               <Input label="Título" value={titulo} onChange={(e) => setTitulo(e.target.value)} required />
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">

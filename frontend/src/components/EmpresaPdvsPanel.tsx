@@ -511,7 +511,7 @@ export function EmpresaPdvsPanel({ empresaId, onEmpresaNome, onIndisponivel, onF
     return (
       <div ref={topoRef} className="scroll-mt-4">
       <form
-        className="space-y-6"
+        className="space-y-6 pb-32"
         onSubmit={(e) => {
           e.preventDefault()
           void salvar()

@@ -144,7 +144,7 @@ export function StatusTicketForm() {
     <CadastroFormPageShell onVoltar={voltarAnterior}>
       <Card title={isEdit ? 'Editar status' : 'Novo status'}>
         <form onSubmit={handleSubmit}>
-          <div className="space-y-6">
+          <div className="space-y-6 pb-32">
             <FormSection title="Dados do status">
               <Input label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} required />
               <Input

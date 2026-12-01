@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useRef, useState, useEffect, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ApiError,
@@ -265,19 +265,19 @@ export function EmpresaForm() {
     }
   }, [id, isEdit, empresaId, toast])
 
-  function handleCnpjCpfChange(value: string) {
-    setCnpjCpf(maskCnpjCpf(value))
-  }
+  const buscaCnpjAtual = useRef(0)
 
-  async function handleConsultarCnpj() {
-    const d = digitsOnly(cnpjCpf)
-    if (!isCnpj(cnpjCpf)) {
+  async function handleConsultarCnpj(documento: string) {
+    const d = digitsOnly(documento)
+    if (!isCnpj(documento)) {
       toast.showWarning('Informe um CNPJ com 14 dígitos para consultar. CPF não possui consulta automática.')
       return
     }
+    const busca = ++buscaCnpjAtual.current
     setLoadingCnpj(true)
     try {
       const data = await apiEmpresas.consultarCnpj(d)
+      if (busca !== buscaCnpjAtual.current) return
       setRazaoSocial(data.razao_social ?? '')
       setNomeFantasia(data.nome_fantasia ?? '')
       setEndereco(data.endereco ?? '')
@@ -291,9 +291,10 @@ export function EmpresaForm() {
       setTelefone(data.telefone ? maskTelefoneBr(data.telefone) : '')
       toast.showSuccess('Dados preenchidos com sucesso.')
     } catch (err) {
+      if (busca !== buscaCnpjAtual.current) return
       toast.showError(mensagemFalhaParaToast(err, 'Erro ao consultar CNPJ.'))
     } finally {
-      setLoadingCnpj(false)
+      if (busca === buscaCnpjAtual.current) setLoadingCnpj(false)
     }
   }
 
@@ -404,7 +405,7 @@ export function EmpresaForm() {
   return (
     <CadastroFormPageShell onVoltar={voltarAnterior} wide>
       <Card title={isEdit ? 'Editar empresa' : 'Nova empresa'}>
-        <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-5 pb-32 sm:space-y-6">
                 <FormSection title="Classificação">
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
                     <SelectComPesquisa
@@ -452,11 +453,18 @@ export function EmpresaForm() {
                     inputMode="numeric"
                     placeholder="00.000.000/0001-00 ou CPF"
                     value={cnpjCpf}
-                    onChange={(e) => handleCnpjCpfChange(e.target.value)}
+                    onChange={(e) => {
+                      const documento = maskCnpjCpf(e.target.value)
+                      setCnpjCpf(documento)
+                      if (digitsOnly(documento) === digitsOnly(cnpjCpf)) return
+                      buscaCnpjAtual.current += 1
+                      setLoadingCnpj(false)
+                      if (isCnpj(documento)) void handleConsultarCnpj(documento)
+                    }}
                     endAdornment={
                       <button
                         type="button"
-                        onClick={handleConsultarCnpj}
+                        onClick={() => void handleConsultarCnpj(cnpjCpf)}
                         disabled={loadingCnpj}
                         className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:pointer-events-none disabled:opacity-45 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                         aria-label="Consultar CNPJ na Receita"
@@ -541,7 +549,7 @@ export function EmpresaForm() {
                     inputMode="numeric"
                     placeholder="000.000.000-00"
                     value={respLegalCpf}
-                    onChange={(e) => setRespLegalCpf(maskCnpjCpf(e.target.value))}
+                    onChange={(e) => setRespLegalCpf(maskCnpjCpf(digitsOnly(e.target.value).slice(0, 11)))}
                   />
                   <Input label="RG" value={respLegalRg} onChange={(e) => setRespLegalRg(e.target.value)} />
                 </div>

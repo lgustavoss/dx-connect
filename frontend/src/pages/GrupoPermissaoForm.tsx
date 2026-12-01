@@ -362,7 +362,7 @@ export function GrupoPermissaoForm() {
   return (
     <CadastroFormPageShell onVoltar={voltarAnterior} wide>
       <Card title={isEdit ? 'Editar grupo' : 'Novo grupo'}>
-        <form onSubmit={(ev) => void salvar(ev)} className="space-y-5 sm:space-y-6">
+        <form onSubmit={(ev) => void salvar(ev)} className="space-y-5 pb-32 sm:space-y-6">
           <FormSection
             title="Identificação"
             description="O nome aparece na lista de pessoas. Acesso total libera tudo; o restante é escolhido ação por ação."

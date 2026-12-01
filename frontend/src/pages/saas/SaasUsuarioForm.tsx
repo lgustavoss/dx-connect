@@ -193,7 +193,7 @@ export function SaasUsuarioForm() {
 
   return (
     <CadastroFormPageShell onVoltar={voltarAnterior}>
-      <form onSubmit={(ev) => void onSubmit(ev)} className="space-y-4">
+      <form onSubmit={(ev) => void onSubmit(ev)} className="space-y-4 pb-32">
         <FormSection
           title={isEdit ? 'Editar usuário' : 'Novo usuário'}
           description="Esta conta entra no painel DeskRudder (/login/admin). Não é um atendente da instância do cliente."

@@ -321,7 +321,7 @@ export function SaasLicencaForm() {
     <CadastroFormPageShell onVoltar={voltarAnterior}>
       <Card title={isEdit ? 'Editar licença' : 'Nova licença SaaS'}>
         <form onSubmit={handleSubmit}>
-          <div className="space-y-6">
+          <div className="space-y-6 pb-32">
             <FormSection title="Cliente">
               <Input
                 label="Nome"

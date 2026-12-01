@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Input } from './Input'
 import { useToast } from './Toast'
 import { cadastroAux, type CadastroAux } from '../../api/client'
@@ -19,22 +19,26 @@ export function InputCepComBusca({ id, label = 'CEP', value, onChange, onEnderec
   const toast = useToast()
   const [loading, setLoading] = useState(false)
 
-  async function buscar() {
-    const d = digitsOnly(value)
+  const buscaAtual = useRef(0)
+
+  async function buscar(cep: string) {
+    const d = digitsOnly(cep)
     if (d.length !== 8) {
       toast.showWarning('Informe o CEP com 8 dígitos para consultar.')
       return
     }
+    const busca = ++buscaAtual.current
     setLoading(true)
     try {
       const r = await cadastroAux.consultarCep(d)
-      onChange(maskCep(d))
+      if (busca !== buscaAtual.current) return
       onEnderecoCompleto(r)
       toast.showSuccess('Endereço preenchido pelo CEP.')
     } catch (err) {
+      if (busca !== buscaAtual.current) return
       toast.showWarning(mensagemFalhaParaToast(err, 'Não foi possível consultar o CEP.'))
     } finally {
-      setLoading(false)
+      if (busca === buscaAtual.current) setLoading(false)
     }
   }
 
@@ -45,12 +49,20 @@ export function InputCepComBusca({ id, label = 'CEP', value, onChange, onEnderec
       inputMode="numeric"
       placeholder="00000-000"
       value={value}
-      onChange={(e) => onChange(maskCep(e.target.value))}
+      autoComplete="postal-code"
+      onChange={(e) => {
+        const cep = maskCep(e.target.value)
+        onChange(cep)
+        if (digitsOnly(cep) === digitsOnly(value)) return
+        buscaAtual.current += 1
+        setLoading(false)
+        if (digitsOnly(cep).length === 8) void buscar(cep)
+      }}
       disabled={disabled}
       endAdornment={
         <button
           type="button"
-          onClick={buscar}
+          onClick={() => void buscar(value)}
           disabled={disabled || loading}
           className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:pointer-events-none disabled:opacity-45 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           aria-label="Buscar endereço pelo CEP"

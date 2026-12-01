@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, funcionariosRede, redes, empresas, type FuncionariosRede, type Redes, type Empresas } from '../api/client'
 import { coletarTodasPaginas } from '../api/collectPages'
 import { Card } from '../components/ui/Card'
-import { Button } from '../components/ui/Button'
+import { InlineCadastroFooter } from '../components/ui/InlineCadastroPanel'
 import { Input } from '../components/ui/Input'
 import { SelectComPesquisa } from '../components/ui/SelectComPesquisa'
 import { Select } from '../components/ui/Select'
@@ -336,7 +336,7 @@ export function FuncionarioRedeForm() {
 
       <Card title={isEdit ? 'Editar funcionário' : 'Novo funcionário'}>
         <form onSubmit={handleSubmit}>
-          <div className="space-y-6">
+          <div className="space-y-6 pb-32">
             <FormSection
               title={tituloDadosFuncionario(dadosAberto, nome)}
               expanded={dadosAberto}
@@ -558,16 +558,7 @@ export function FuncionarioRedeForm() {
             </FormSection>
           </div>
 
-          <div className="mt-6 border-t border-slate-200 pt-4 dark:border-slate-800">
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="cancel" onClick={voltarAnterior} className="w-full sm:w-auto">
-                Cancelar
-              </Button>
-              <Button type="submit" loading={saving} className="w-full sm:w-auto">
-                Salvar
-              </Button>
-            </div>
-          </div>
+          <InlineCadastroFooter onCancel={voltarAnterior} saving={saving} />
         </form>
       </Card>
     </div>

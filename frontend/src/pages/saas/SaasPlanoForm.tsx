@@ -211,7 +211,7 @@ export function SaasPlanoForm() {
     <CadastroFormPageShell onVoltar={voltarAnterior}>
       <Card title={isEdit ? 'Editar plano' : 'Novo plano'}>
         <form onSubmit={handleSubmit}>
-          <div className="space-y-6">
+          <div className="space-y-6 pb-32">
             <FormSection title="Identificação">
               <Input
                 label="Código"

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, redes, type Redes } from '../api/client'
 import { Card } from '../components/ui/Card'
-import { Button } from '../components/ui/Button'
+import { InlineCadastroFooter } from '../components/ui/InlineCadastroPanel'
 import { Input } from '../components/ui/Input'
 import { Switch } from '../components/ui/Switch'
 import { useToast } from '../components/ui/Toast'
@@ -142,7 +142,7 @@ export function RedeForm() {
 
       <Card title={isEdit ? 'Editar rede' : 'Nova rede'}>
         <form onSubmit={handleSubmit}>
-          <div className="space-y-6">
+          <div className="space-y-6 pb-32">
             <FormSection title="Dados da rede">
               <Input label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} required />
               <Input
@@ -174,16 +174,7 @@ export function RedeForm() {
             </FormSection>
           </div>
 
-          <div className="sticky bottom-0 -mx-6 mt-6 border-t border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="cancel" onClick={voltarAnterior} className="w-full sm:w-auto">
-                Cancelar
-              </Button>
-              <Button type="submit" loading={saving} className="w-full sm:w-auto">
-                Salvar
-              </Button>
-            </div>
-          </div>
+          <InlineCadastroFooter onCancel={voltarAnterior} saving={saving} />
         </form>
       </Card>
     </div>

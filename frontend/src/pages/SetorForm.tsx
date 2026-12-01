@@ -125,7 +125,7 @@ export function SetorForm() {
     <CadastroFormPageShell onVoltar={voltarAnterior}>
       <Card title={isEdit ? 'Editar setor' : 'Novo setor'}>
         <form onSubmit={handleSubmit}>
-          <div className="space-y-6">
+          <div className="space-y-6 pb-32">
             <FormSection title="Dados do setor">
               <Input label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} required />
               <Input
