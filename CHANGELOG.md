@@ -28,6 +28,7 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 - Cobrança: ao vincular o cliente a um pool, a **API Key** é espelhada na instância (ou a instância puxa com o token de ingest) para emitir boletos (#365, #1392)
 - Cobrança: no painel Ops dá para cadastrar **vários pools** Boleto Cloud (API Key cifrada), **vincular clientes** com vigência e **testar a conexão**; na instância, o financeiro cadastra as **contas bancárias** (token cifrado). Trocar de pool só muda boletos novos — os antigos ficam na conta de origem (#1392)
 - Deploy: o build e o webhook da API recusam endereço fora do domínio DeskRudder; no painel de cada conta a API segue `api-{conta}.deskrudder.com.br`
+- Deploy: o painel Ops (admin-center) volta a subir no release — o `docker compose` no SSH não engole mais o restante do script; o health público no runner do GitHub deixa de derrubar o Deploy quando a API já respondeu no VPS
 
 ## [26.11.004] - 2026-11-17
 
