@@ -5,6 +5,8 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 
 ## [Unreleased]
 
+## [26.12.001] - 2026-12-08
+
 ### DeskRudder
 
 #### Correções
@@ -17,9 +19,6 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 
 - Faturamento: botão **Gerar boleto** no A receber e nos documentos da fatura — emite no Boleto Cloud, grava linha digitável/Pix e anexa o PDF; dá para **copiar** a linha e baixar a 2ª via. Cancelar o título tenta baixar o boleto no provedor (#365)
 - Login do painel: a conexão com o servidor usa o endereço DeskRudder da empresa (painel e API no mesmo domínio do produto).
-- Acesso remoto → frota: em computadores **Desatualizados** que sincronizaram recentemente, dá para pedir **Atualizar** pelo painel — o DeskRemote Cliente baixa e aplica no próximo sync (#1436)
-- Acesso remoto: o link de download do DeskRemote Cliente deixa de apontar para o instalador antigo (que ficava em 2.1.1) e passa a servir a versão atual do Release
-- Acesso remoto → frota: computador com DeskRemote sincronizando com o painel passa a aparecer **Online** mesmo quando o servidor não viu o sinal UDP — mesmo critério do selo no PDV
 
 ### SaaS Control Plane
 
@@ -29,6 +28,16 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 - Cobrança: no painel Ops dá para cadastrar **vários pools** Boleto Cloud (API Key cifrada), **vincular clientes** com vigência e **testar a conexão**; na instância, o financeiro cadastra as **contas bancárias** (token cifrado). Trocar de pool só muda boletos novos — os antigos ficam na conta de origem (#1392)
 - Deploy: o build e o webhook da API recusam endereço fora do domínio DeskRudder; no painel de cada conta a API segue `api-{conta}.deskrudder.com.br`
 - Deploy: o painel Ops (admin-center) volta a subir no release — o `docker compose` no SSH não engole mais o restante do script; o health público no runner do GitHub deixa de derrubar o Deploy quando a API já respondeu no VPS
+
+## [26.11.005] - 2026-11-17
+
+### DeskRudder
+
+#### Melhorias
+
+- Acesso remoto → frota: em computadores **Desatualizados** que sincronizaram recentemente, dá para pedir **Atualizar** pelo painel — o DeskRemote Cliente baixa e aplica no próximo sync (#1436)
+- Acesso remoto: o link de download do DeskRemote Cliente deixa de apontar para o instalador antigo (que ficava em 2.1.1) e passa a servir a versão atual do Release
+- Acesso remoto → frota: computador com DeskRemote sincronizando com o painel passa a aparecer **Online** mesmo quando o servidor não viu o sinal UDP — mesmo critério do selo no PDV
 
 ## [26.11.004] - 2026-11-17
 

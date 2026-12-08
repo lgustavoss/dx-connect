@@ -5324,6 +5324,82 @@
           "text": "Acesso remoto → frota: a lista mostra a **versão do DeskRemote** instalada em cada computador (ou **Desconhecida** se ainda não reportou), o selo **Desatualizado** quando estiver atrás do Release e o filtro **Desatualizados** (#1434)"
         }
       ]
+    },
+    {
+      "version": "26.11.005",
+      "version_display": "v26.11.005",
+      "date": "2026-11-17",
+      "status": "published",
+      "changes": [
+        {
+          "product": "deskrudder",
+          "category": "melhorias",
+          "text": "Acesso remoto → frota: em computadores **Desatualizados** que sincronizaram recentemente, dá para pedir **Atualizar** pelo painel — o DeskRemote Cliente baixa e aplica no próximo sync (#1436)"
+        },
+        {
+          "product": "deskrudder",
+          "category": "melhorias",
+          "text": "Acesso remoto: o link de download do DeskRemote Cliente deixa de apontar para o instalador antigo (que ficava em 2.1.1) e passa a servir a versão atual do Release"
+        },
+        {
+          "product": "deskrudder",
+          "category": "melhorias",
+          "text": "Acesso remoto → frota: computador com DeskRemote sincronizando com o painel passa a aparecer **Online** mesmo quando o servidor não viu o sinal UDP — mesmo critério do selo no PDV"
+        }
+      ]
+    },
+    {
+      "version": "26.12.001",
+      "version_display": "v26.12.001",
+      "date": "2026-12-08",
+      "status": "published",
+      "changes": [
+        {
+          "product": "deskrudder",
+          "category": "correcoes",
+          "text": "Textos do painel, portal e erros da API padronizados em **português do Brasil** (contato, arquivo, salvar, equipe, celular, atual…), sem português de Portugal"
+        },
+        {
+          "product": "deskrudder",
+          "category": "correcoes",
+          "text": "App no celular: ao acompanhar o WhatsApp de outro atendente, dá para mandar **comentário interno** (a equipe vê; o cliente não) (#S202611-0006)"
+        },
+        {
+          "product": "deskrudder",
+          "category": "correcoes",
+          "text": "App no celular: **áudio e vídeo** do WhatsApp voltam a tocar na conversa (#S202611-0007)"
+        },
+        {
+          "product": "deskrudder",
+          "category": "melhorias",
+          "text": "Faturamento: botão **Gerar boleto** no A receber e nos documentos da fatura — emite no Boleto Cloud, grava linha digitável/Pix e anexa o PDF; dá para **copiar** a linha e baixar a 2ª via. Cancelar o título tenta baixar o boleto no provedor (#365)"
+        },
+        {
+          "product": "deskrudder",
+          "category": "melhorias",
+          "text": "Login do painel: a conexão com o servidor usa o endereço DeskRudder da empresa (painel e API no mesmo domínio do produto)."
+        },
+        {
+          "product": "saas",
+          "category": "interno",
+          "text": "Cobrança: ao vincular o cliente a um pool, a **API Key** é espelhada na instância (ou a instância puxa com o token de ingest) para emitir boletos (#365, #1392)"
+        },
+        {
+          "product": "saas",
+          "category": "interno",
+          "text": "Cobrança: no painel Ops dá para cadastrar **vários pools** Boleto Cloud (API Key cifrada), **vincular clientes** com vigência e **testar a conexão**; na instância, o financeiro cadastra as **contas bancárias** (token cifrado). Trocar de pool só muda boletos novos — os antigos ficam na conta de origem (#1392)"
+        },
+        {
+          "product": "saas",
+          "category": "interno",
+          "text": "Deploy: o build e o webhook da API recusam endereço fora do domínio DeskRudder; no painel de cada conta a API segue `api-{conta}.deskrudder.com.br`"
+        },
+        {
+          "product": "saas",
+          "category": "interno",
+          "text": "Deploy: o painel Ops (admin-center) volta a subir no release — o `docker compose` no SSH não engole mais o restante do script; o health público no runner do GitHub deixa de derrubar o Deploy quando a API já respondeu no VPS"
+        }
+      ]
     }
   ]
 }
