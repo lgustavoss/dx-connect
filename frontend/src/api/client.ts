@@ -1,19 +1,21 @@
 import { mensagemErroApi } from './errorMessage'
 import { isCapacitorNative } from '../lib/capacitorNative'
-import { clientApiOrigin, readRememberedAccount } from '../lib/marketingHost'
+import { apiOriginFromPanelHost, clientApiOrigin, readRememberedAccount } from '../lib/marketingHost'
+import { sanitizeBakedApiUrl } from '../lib/panelApiOrigin'
 import { isMultiTenantMode, resolveTenantIdFromHostname } from '../lib/tenant'
 import { limparSessaoDeskRemote, salvarSessaoDeskRemote } from '../lib/deskrudderDesktop'
 
 function bakedApiUrl(): string | undefined {
   const url = import.meta.env.VITE_API_URL as string | undefined
-  return url?.trim() || undefined
+  return sanitizeBakedApiUrl(url)
 }
 
 function apiBaseUrl(): string {
   if (isCapacitorNative()) {
     // APK debug com VITE_API_URL (emulador/LAN) fala com essa API; o slug só escolhe a instância no APK de loja.
+    // URL legada (*.duplexsoft.com.br) é descartada — o slug aponta para api-{conta}.deskrudder.com.br.
     const baked = bakedApiUrl()
-    if (baked) return baked.replace(/\/+$/, '')
+    if (baked) return baked
     const slug = readRememberedAccount()
     if (slug) {
       try {
@@ -26,11 +28,17 @@ function apiBaseUrl(): string {
     return ''
   }
   if (import.meta.env.DEV) return '/api'
+  if (typeof window !== 'undefined') {
+    const derived = apiOriginFromPanelHost(window.location.hostname)
+    if (derived) return derived
+  }
   const url = bakedApiUrl()
   if (!url) {
-    throw new Error('VITE_API_URL não definido — o build de produção deveria ter falhado no vite.config.')
+    throw new Error(
+      'URL da API indisponível. Abra o painel em https://<conta>.deskrudder.com.br.',
+    )
   }
-  return url.replace(/\/+$/, '')
+  return url
 }
 
 /** Capacitor: há alvo de API (slug gravado ou VITE_API_URL de debug). */
@@ -3926,6 +3934,15 @@ export namespace Faturamento {
     baixado_por_id?: number | null;
     baixado_por_nome?: string | null;
     baixado_em?: string | null;
+    /** Emissão Boleto Cloud (#365) — token não vem na API. */
+    boleto_provedor?: string | null;
+    boleto_linha_digitavel?: string | null;
+    boleto_codigo_barras?: string | null;
+    boleto_pix_copia_cola?: string | null;
+    boleto_status?: string | null;
+    boleto_gerado_em?: string | null;
+    boleto_ultimo_erro?: string | null;
+    boleto_gerado?: boolean;
   }
   export interface ContratoElegivel {
     id: number;
@@ -4099,6 +4116,8 @@ export const faturamento = {
       method: 'POST',
       body: JSON.stringify({ motivo: motivo?.trim() || null }),
     }),
+  gerarBoleto: (id: number) =>
+    api<Faturamento.Titulo>(`/faturamento/titulos/${id}/gerar-boleto`, { method: 'POST' }),
 };
 
 export namespace ImplantacaoChecklist {
@@ -6616,6 +6635,163 @@ export const saasAlertasOps = {
       body: JSON.stringify(data || {}),
     }),
 };
+
+/** Pools Boleto Cloud e vínculos no control-plane (#1392). */
+export namespace SaasBoletoCloud {
+  export interface Pool {
+    id: number
+    apelido: string
+    email_login?: string | null
+    api_base_url: string
+    faixa_teto?: number | null
+    notas?: string | null
+    ativo: boolean
+    tem_api_key: boolean
+    clientes_vinculados: number
+    created_at?: string | null
+    updated_at?: string | null
+  }
+  export interface PoolUpsert {
+    apelido: string
+    email_login?: string | null
+    api_base_url: string
+    faixa_teto?: number | null
+    notas?: string | null
+    ativo?: boolean
+    api_key?: string | null
+  }
+  export interface PoolLista {
+    items: Pool[]
+    total: number
+  }
+  export interface Vinculo {
+    id: number
+    cliente_saas_id: number
+    cliente_nome?: string | null
+    cliente_slug?: string | null
+    pool_id: number
+    pool_apelido?: string | null
+    vigencia_de: string
+    vigencia_ate?: string | null
+    ativo_agora: boolean
+    notas?: string | null
+    created_at?: string | null
+  }
+  export interface VinculoCreate {
+    pool_id: number
+    vigencia_de?: string | null
+    notas?: string | null
+    encerrar_anterior?: boolean
+  }
+  export interface VinculoLista {
+    items: Vinculo[]
+    total: number
+  }
+  /** Compat piloto. */
+  export interface Config {
+    id: number
+    apelido: string
+    api_base_url: string
+    ativo: boolean
+    tem_api_key: boolean
+    tem_conta_token: boolean
+    created_at?: string | null
+    updated_at?: string | null
+  }
+  export interface TestarResultado {
+    ok: boolean
+    mensagem: string
+    http_status?: number | null
+  }
+}
+
+export const saasBoletoCloud = {
+  listarPools: () => api<SaasBoletoCloud.PoolLista>('/saas/boleto-cloud/pools'),
+  criarPool: (data: SaasBoletoCloud.PoolUpsert) =>
+    api<SaasBoletoCloud.Pool>('/saas/boleto-cloud/pools', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  atualizarPool: (id: number, data: SaasBoletoCloud.PoolUpsert) =>
+    api<SaasBoletoCloud.Pool>(`/saas/boleto-cloud/pools/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  testarPool: (id: number) =>
+    api<SaasBoletoCloud.TestarResultado>(`/saas/boleto-cloud/pools/${id}/testar`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+  listarVinculos: (clienteSaasId: number) =>
+    api<SaasBoletoCloud.VinculoLista>(`/saas/boleto-cloud/clientes/${clienteSaasId}/vinculos`),
+  vincular: (clienteSaasId: number, data: SaasBoletoCloud.VinculoCreate) =>
+    api<SaasBoletoCloud.Vinculo>(`/saas/boleto-cloud/clientes/${clienteSaasId}/vinculos`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+}
+
+/** Contas bancárias de cobrança na instância (#1392). */
+export namespace CobrancaContas {
+  export interface Conta {
+    id: number
+    apelido: string
+    banco_codigo?: string | null
+    banco_nome?: string | null
+    agencia?: string | null
+    agencia_dv?: string | null
+    conta?: string | null
+    conta_dv?: string | null
+    carteira?: string | null
+    titular_nome?: string | null
+    titular_documento?: string | null
+    ativo: boolean
+    padrao: boolean
+    tem_token: boolean
+    notas?: string | null
+    created_at?: string | null
+    updated_at?: string | null
+  }
+  export interface Upsert {
+    apelido: string
+    banco_codigo?: string | null
+    banco_nome?: string | null
+    agencia?: string | null
+    agencia_dv?: string | null
+    conta?: string | null
+    conta_dv?: string | null
+    carteira?: string | null
+    titular_nome?: string | null
+    titular_documento?: string | null
+    ativo?: boolean
+    padrao?: boolean
+    notas?: string | null
+    boleto_cloud_token?: string | null
+  }
+  export interface Lista {
+    items: Conta[]
+    total: number
+  }
+}
+
+export const cobrancaContas = {
+  listar: () => api<CobrancaContas.Lista>('/cobranca/contas-bancarias'),
+  criar: (data: CobrancaContas.Upsert) =>
+    api<CobrancaContas.Conta>('/cobranca/contas-bancarias', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  atualizar: (id: number, data: CobrancaContas.Upsert) =>
+    api<CobrancaContas.Conta>(`/cobranca/contas-bancarias/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  desativar: (id: number) =>
+    api<CobrancaContas.Conta>(`/cobranca/contas-bancarias/${id}/desativar`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+}
 
 export namespace SaasSolicitacoesProduto {
   export interface Resumo {

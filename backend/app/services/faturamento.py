@@ -247,6 +247,15 @@ def titulo_para_read(db: Session, row: TituloReceber) -> dict:
         "baixado_por_nome": row.baixado_por.nome if row.baixado_por else None,
         "baixado_em": row.baixado_em,
         "tem_boleto": fatura_tem_boleto(fatura),
+        "boleto_provedor": row.boleto_provedor,
+        "boleto_linha_digitavel": row.boleto_linha_digitavel
+        or (fatura.boleto_linha_digitavel if fatura else None),
+        "boleto_codigo_barras": row.boleto_codigo_barras,
+        "boleto_pix_copia_cola": row.boleto_pix_copia_cola,
+        "boleto_status": row.boleto_status,
+        "boleto_gerado_em": row.boleto_gerado_em,
+        "boleto_ultimo_erro": row.boleto_ultimo_erro,
+        "boleto_gerado": bool((row.boleto_token or "").strip()),
     }
 
 
@@ -847,6 +856,13 @@ def cancelar_fatura(db: Session, row: Fatura, *, motivo: str | None = None) -> F
                 detail="O título desta fatura está pago. Estorne a baixa antes de cancelar.",
             )
         if titulo.status != TITULO_CANCELADO:
+            # Best-effort: baixa o boleto no provedor (#365).
+            try:
+                from app.services.cobranca.boleto_emissao import cancelar_boleto_titulo
+
+                cancelar_boleto_titulo(db, titulo)
+            except Exception:
+                pass
             titulo.status = TITULO_CANCELADO
             if motivo:
                 titulo.baixa_observacao = f"Cancelado: {motivo.strip()[:1000]}"
@@ -868,6 +884,13 @@ def cancelar_titulo(db: Session, row: TituloReceber, *, motivo: str | None = Non
             status_code=400,
             detail="Título pago: estorne a baixa antes de cancelar.",
         )
+    # Best-effort: baixa o boleto no provedor (#365).
+    try:
+        from app.services.cobranca.boleto_emissao import cancelar_boleto_titulo
+
+        cancelar_boleto_titulo(db, row)
+    except Exception:
+        pass
     row.status = TITULO_CANCELADO
     if motivo:
         row.baixa_observacao = f"Cancelado: {motivo.strip()[:1000]}"
