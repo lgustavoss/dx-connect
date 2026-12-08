@@ -50,6 +50,15 @@ class TituloReceberRead(BaseModel):
     baixado_por_nome: str | None = None
     baixado_em: datetime | None = None
     tem_boleto: bool = False
+    # Emissão Boleto Cloud (#365) — token fica só no banco/auditoria, não no JSON.
+    boleto_provedor: str | None = None
+    boleto_linha_digitavel: str | None = None
+    boleto_codigo_barras: str | None = None
+    boleto_pix_copia_cola: str | None = None
+    boleto_status: str | None = None
+    boleto_gerado_em: datetime | None = None
+    boleto_ultimo_erro: str | None = None
+    boleto_gerado: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

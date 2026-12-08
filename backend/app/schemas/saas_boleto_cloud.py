@@ -102,3 +102,13 @@ class BoletoCloudUpsert(BaseModel):
     ativo: bool = True
     api_key: str | None = Field(default=None, max_length=512)
     conta_token: str | None = Field(default=None, max_length=512)
+
+
+class BoletoEmissaoCredencial(BaseModel):
+    """Resposta do pull autenticado pela instância (#365)."""
+
+    api_key: str
+    api_base_url: str
+    provedor: str = "boleto_cloud"
+    pool_id: int | None = None
+    pool_apelido: str | None = None

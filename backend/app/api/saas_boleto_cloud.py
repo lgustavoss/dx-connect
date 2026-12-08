@@ -1,8 +1,8 @@
-"""API admin — pools Boleto Cloud e vínculos cliente→pool (#1392)."""
+"""API admin — pools Boleto Cloud e vínculos cliente→pool (#1392 / #365)."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.saas import exigir_saas_control_plane
@@ -13,6 +13,7 @@ from app.schemas.saas_boleto_cloud import (
     BoletoCloudRead,
     BoletoCloudTestarResultado,
     BoletoCloudUpsert,
+    BoletoEmissaoCredencial,
     BoletoPoolLista,
     BoletoPoolRead,
     BoletoPoolUpsert,
@@ -21,8 +22,17 @@ from app.schemas.saas_boleto_cloud import (
     BoletoVinculoRead,
 )
 from app.services import saas_boleto_cloud as svc
+from app.services import saas_solicitacao_ingest as ingest
 
 router = APIRouter(prefix="/saas/boleto-cloud", tags=["saas-boleto-cloud"])
+
+
+def _token_from_headers(authorization: str | None, x_token: str | None) -> str:
+    if x_token and x_token.strip():
+        return x_token.strip()
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization[7:].strip()
+    return ""
 
 
 @router.get("/pools", response_model=BoletoPoolLista)
@@ -98,6 +108,21 @@ def criar_vinculo(
     __: Atendente = Depends(exigir_saas_ops),
 ):
     return svc.vincular_cliente(db, cliente_saas_id, body)
+
+
+@router.get("/emissao-credencial", response_model=BoletoEmissaoCredencial)
+def emissao_credencial(
+    db: Session = Depends(get_db),
+    _: None = Depends(exigir_saas_control_plane),
+    authorization: str | None = Header(None),
+    x_saas_instance_token: str | None = Header(None, alias="X-Saas-Instance-Token"),
+):
+    """Instância autentica com token de ingest e puxa a API Key do pool (#365)."""
+    token = _token_from_headers(authorization, x_saas_instance_token)
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Não autorizado")
+    cliente = ingest.autenticar_ingest_por_token(db, token)
+    return svc.obter_credencial_emissao(db, cliente)
 
 
 # --- Compatibilidade piloto ---

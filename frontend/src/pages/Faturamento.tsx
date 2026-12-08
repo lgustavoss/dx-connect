@@ -527,6 +527,7 @@ export function Faturamento() {
             titulos={titulos}
             loading={loadingTitulos}
             podeBaixar={podeAprovar}
+            podeGerar={podeGerar}
             onVerAnexos={verAnexosDaFatura}
             onAtualizado={(atual) => {
               setTitulos((prev) => prev.map((x) => (x.id === atual.id ? atual : x)))

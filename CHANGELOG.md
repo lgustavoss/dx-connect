@@ -15,6 +15,7 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 
 #### Melhorias
 
+- Faturamento: botão **Gerar boleto** no A receber e nos documentos da fatura — emite no Boleto Cloud, grava linha digitável/Pix e anexa o PDF; dá para **copiar** a linha e baixar a 2ª via. Cancelar o título tenta baixar o boleto no provedor (#365)
 - Login do painel: a conexão com o servidor usa o endereço DeskRudder da empresa (painel e API no mesmo domínio do produto).
 - Acesso remoto → frota: em computadores **Desatualizados** que sincronizaram recentemente, dá para pedir **Atualizar** pelo painel — o DeskRemote Cliente baixa e aplica no próximo sync (#1436)
 - Acesso remoto: o link de download do DeskRemote Cliente deixa de apontar para o instalador antigo (que ficava em 2.1.1) e passa a servir a versão atual do Release
@@ -24,6 +25,7 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 
 #### Interno / Infra
 
+- Cobrança: ao vincular o cliente a um pool, a **API Key** é espelhada na instância (ou a instância puxa com o token de ingest) para emitir boletos (#365, #1392)
 - Cobrança: no painel Ops dá para cadastrar **vários pools** Boleto Cloud (API Key cifrada), **vincular clientes** com vigência e **testar a conexão**; na instância, o financeiro cadastra as **contas bancárias** (token cifrado). Trocar de pool só muda boletos novos — os antigos ficam na conta de origem (#1392)
 - Deploy: o build e o webhook da API recusam endereço fora do domínio DeskRudder; no painel de cada conta a API segue `api-{conta}.deskrudder.com.br`
 
