@@ -142,9 +142,17 @@ Se self-approval for bloqueada, **continue** — muitos repos permitem merge sem
 gh pr merge --merge --delete-branch
 ```
 
-Se falhar por branch protection (ex.: review obrigatório de terceiro):
+Se o PR for **do próprio Luis** e a ruleset exigir code owner (sem autoaprovação):
+
+```bash
+gh pr merge --merge --admin --delete-branch
+```
+
+(Bypass de Admin na ruleset **Proteger main e staging** — ver `docs/RELEASES.md`. Não usar `--admin` em PR com base `staging`.)
+
+Se falhar por branch protection em PR de outra pessoa:
 - Reporte PR verde mas **não mergeado**
-- Indique quem precisa aprovar ou ajustar protection rules
+- Indique que falta aprovação de `@lgustavoss`
 
 ### 7c — Confirmar merge
 
