@@ -46,7 +46,17 @@ load_env() {
 }
 
 dc() {
-  docker compose -f "$COMPOSE_FILE" --project-name "$PROJECT" "$@"
+  # Compose run/exec/up no meio de `bash -s` (SSH do GHA) herda o pipe do script e
+  # engole o restante das linhas — o `up` do admin-center nunca rodava no Deploy #1484.
+  # Fecha stdin em todos os subcomandos não interativos.
+  case "${1:-}" in
+    logs)
+      docker compose -f "$COMPOSE_FILE" --project-name "$PROJECT" "$@"
+      ;;
+    *)
+      docker compose -f "$COMPOSE_FILE" --project-name "$PROJECT" "$@" </dev/null
+      ;;
+  esac
 }
 
 case "$CMD" in
@@ -70,9 +80,8 @@ case "$CMD" in
     ;;
   migrate)
     load_env
-    # -T + stdin fechado: em SSH/`bash -s` o attach do compose consumiria o resto do script
-    # (mesmo padrão de gha-deploy-vps.sh na stack DuplexSoft).
-    dc run --rm -T backend alembic upgrade head </dev/null
+    # -T + stdin fechado em dc(): em SSH/`bash -s` o attach do compose consumiria o resto do script.
+    dc run --rm -T backend alembic upgrade head
     ;;
   up)
     load_env
@@ -89,7 +98,7 @@ case "$CMD" in
     ;;
   seed)
     load_env
-    dc exec backend python -m app.seed
+    dc exec -T backend python -m app.seed
     ;;
   health)
     load_env
@@ -105,7 +114,7 @@ case "$CMD" in
     ;;
   run)
     load_env
-    dc run --rm -T backend "$@" </dev/null
+    dc run --rm -T backend "$@"
     ;;
   *)
     echo "Comando desconhecido: $CMD"

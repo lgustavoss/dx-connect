@@ -268,10 +268,16 @@ fi
 
 if [ "$SKIP_MIGRATIONS" != "true" ]; then
   # Backup fail-closed do Postgres do painel ops antes de migrate (stack Docker).
-  bash deploy/scripts/stack-client.sh backup admin-center
-  bash deploy/scripts/stack-client.sh migrate admin-center
+  # </dev/null em cada invocação: defesa extra além do dc() em stack-client.sh.
+  echo "==> admin-center: backup"
+  bash deploy/scripts/stack-client.sh backup admin-center </dev/null
+  echo "==> admin-center: migrate"
+  bash deploy/scripts/stack-client.sh migrate admin-center </dev/null
+  echo "==> admin-center: migrate OK"
 fi
-bash deploy/scripts/stack-client.sh up admin-center
+echo "==> admin-center: up"
+bash deploy/scripts/stack-client.sh up admin-center </dev/null
+echo "==> admin-center: up OK"
 
 # Health loopback (fonte de verdade; público pode falhar via Cloudflare no runner)
 for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -301,6 +307,7 @@ print('OK: admin-center', actual, 'saas_control_plane=true')
 if [ -n "${DX_CONNECT_VERSION:-}" ]; then
   bash deploy/scripts/stack-client.sh exec admin-center \
     python scripts/concluir_solicitacoes_release.py --version "${DX_CONNECT_VERSION}" \
+    </dev/null \
     || echo "::warning::concluir_solicitacoes_release falhou (deploy continua)"
 fi
 if [ -n "${ADMIN_API_URL:-}" ]; then
@@ -367,9 +374,12 @@ print(f"OK: {label} capabilities", caps.get("saas_control_plane"), "git_sha", ac
 PY
 }
 
-check_health "DuplexSoft" "${VITE_API_URL}" "false"
-# admin-center: validação forte já foi no loopback (SSH). Público é soft — Cloudflare
-# no runner GHA às vezes devolve não-200 (curl exit 22) mesmo com API saudável.
+# Health público no runner GHA: Cloudflare/rede às vezes falha (curl exit 22) mesmo com
+# API saudável no VPS. Loopback SSH já validou DuplexSoft e admin-center — público é soft.
+# Deploy #1484: DuplexSoft ficou em 26.12.001 no VPS e o job falhou só neste curl.
+if ! check_health "DuplexSoft" "${VITE_API_URL}" "false"; then
+  echo "::warning::Health público DuplexSoft falhou no runner; loopback SSH já validou no VPS."
+fi
 if ! check_health "admin-center" "${VITE_API_URL_ADMIN}" "true"; then
   echo "::warning::Health público admin-center falhou no runner; loopback SSH já validou saas=true."
 fi
