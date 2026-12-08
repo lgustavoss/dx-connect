@@ -79,7 +79,13 @@ from app.models.crm import (
 from app.models.comercial_proposta import Proposta, PropostaTemplate
 from app.models.comercial_contrato import Contrato, ContratoPdf, ContratoPolitica, ContratoTemplate
 from app.models.contrato_assinatura import ContratoAssinatura, ContratoAssinaturaParte
-from app.models.faturamento import Fatura, FaturaAnexo, FaturamentoPolitica, TituloReceber
+from app.models.faturamento import (
+    Fatura,
+    FaturaAnexo,
+    FaturamentoCobranca,
+    FaturamentoPolitica,
+    TituloReceber,
+)
 from app.models.implantacao_checklist import (
     ImplantacaoChecklistTemplate,
     ImplantacaoChecklistTemplateItem,
@@ -89,6 +95,7 @@ from app.models.cliente_saas import ClienteSaaS
 from app.models.saas_setor import SaasSetor, saas_ops_setor
 from app.models.saas_alerta_emitido import SaasAlertaEmitido
 from app.models.saas_alerta_ops import SaasAlertaOps, SaasAlertaOpsEvento
+from app.models.boleto_pool import BoletoPool, BoletoPoolVinculo, CobrancaContaBancaria
 from app.models.lead_comercial import LeadComercial
 from app.models.saas_plano import SaasModulo, SaasPlano, SaasPlanoModulo
 from app.models.solicitacao_melhoria import (
@@ -211,6 +218,7 @@ __all__ = [
     "Fatura",
     "FaturaAnexo",
     "FaturamentoPolitica",
+    "FaturamentoCobranca",
     "TituloReceber",
     "ContratoPdf",
     "ContratoPolitica",
@@ -221,6 +229,9 @@ __all__ = [
     "SaasAlertaEmitido",
     "SaasAlertaOps",
     "SaasAlertaOpsEvento",
+    "BoletoPool",
+    "BoletoPoolVinculo",
+    "CobrancaContaBancaria",
     "LeadComercial",
     "SaasSolicitacaoProduto",
     "SaasSolicitacaoProdutoAnexo",

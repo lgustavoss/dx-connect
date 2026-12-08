@@ -29,6 +29,17 @@ Uma versão por merge `main → staging`. **Um** CHANGELOG / manifest — as sub
 feature → PR main (+ CHANGELOG com tags Produto/DevOps) → PR main → staging (aprovação humana) → deploy → /sobre e /saas/sobre
 ```
 
+### Proteção de `main` / `staging` (gatekeeper)
+
+Ruleset **Proteger main e staging** + `.github/CODEOWNERS` (`* @lgustavoss`):
+
+| Quem abre o PR | O que acontece |
+|----------------|----------------|
+| Dependabot / colaborador (`write`) | Precisa da **aprovação de @lgustavoss** (code owner). Sem isso não mergeia. |
+| @lgustavoss (próprio PR) | O GitHub **não** permite autoaprovação. O dono mergeia com **bypass de Admin** (UI: merge sem esperar requisitos, ou `gh pr merge --admin`). |
+
+Colaboradores **não** têm bypass. Release para produção continua só com merge humano do PR `main → staging`.
+
 1. **Cada PR para `main`** com mudança visível: bullets em `CHANGELOG.md` → `## [Unreleased]` na **subseção** certa (tag Produto ou DevOps)
 2. **PR `main → staging`**: o `[Unreleased]` descreve **todo o lote** que será publicado. O CI simula o merge: se o Git colocar os bullets novos dentro de uma versão já publicada, o check falha (o deploy só lê `[Unreleased]`). Nesse caso o PR sai de uma branch `merge/main-into-staging-…`, com o changelog regravado para manter só o que ainda não foi publicado.
 3. **Merge em `staging`**: **só após análise e aprovação humana no GitHub** (`staging` = produção). Agentes/CI **não** mergeiam este PR automaticamente — usar `/release-staging` para abrir o PR e parar.

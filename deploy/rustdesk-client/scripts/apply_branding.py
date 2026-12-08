@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""Aplica marca DeskRudder + servidor (Sciter/Duplex; Flutter puxa da instância) num clone do rustdesk.
+"""Aplica marca DeskRudder / Duplex Suporte + servidor num clone do rustdesk.
 
 Nao renomeia o crate `rustdesk` no Cargo (evita quebrar scripts de build).
-O CI deve renomear o binario para DeskRudder.exe apos o cargo build — o
+O CI deve renomear o binario para `{APP_NAME}.exe` apos o cargo build — o
 instalador/is_installed() procura `{APP_NAME}.exe`.
 
 Altera: APP_NAME, icones, RENDEZVOUS_SERVERS, PROD_RENDEZVOUS_SERVER, RS_PUB_KEY,
 nome do atalho Windows, canal de update (version.json).
 
 Profiles (--profile):
-  cliente   — incoming-only + UI host (PC acessado)
-  atendente — outgoing-only (controla outros, sem ID na frota)
+  cliente        — incoming-only + UI host (PC acessado); Flutter puxa hbbs da instancia
+  atendente      — outgoing-only (controla outros, sem ID na frota)
+  duplexsuporte  — incoming-only portable + UAC + hbbs embutido (Duplex Suporte)
   posto / controle — aliases legados de cliente / atendente
 
 UI (--ui):
   sciter    — producao 1.x.x (CLIENT_VERSION)
-  flutter   — 2.x.x (atendente: CLIENT_VERSION_FLUTTER; cliente: CLIENT_VERSION_FLUTTER_CLIENTE)
+  flutter   — 2.x.x (atendente: CLIENT_VERSION_FLUTTER; cliente: CLIENT_VERSION_FLUTTER_CLIENTE;
+              duplexsuporte: CLIENT_VERSION_FLUTTER_DUPLEX_SUPORTE)
 """
 
 from __future__ import annotations
@@ -34,26 +36,39 @@ PROFILE_LEGADO = {
     "controle": "atendente",
 }
 
-# Nome do produto na UI / atalho (APP_NAME do exe continua DeskRudder para nao quebrar instalacao).
+# Nome do produto na UI / atalho (APP_NAME do exe continua DeskRudder nos perfis DeskRemote).
+# configurar_identidade() sobrescreve estes globals no perfil duplexsuporte.
 PRODUCT_DISPLAY_NAME = "DeskRemote"
 SHORTCUT_DISPLAY_NAME = PRODUCT_DISPLAY_NAME
+COMPANY_DISPLAY_NAME = "DeskRudder"
+# Credito «Desenvolvido por» (pode diferir da empresa do produto, ex. Duplex Soft).
+POWERED_BY_DISPLAY_NAME = "DeskRudder"
+POWERED_BY_URL = "https://deskrudder.com.br/"
+# APP_NAME embutido em config.rs (pasta/pipes/exe). Duplex Suporte usa DuplexSuporte.
+EXE_APP_NAME = "DeskRudder"
 # Pasta sob Program Files (x86): DeskRudder\Acesso Remoto (outros instaladores irao ao lado).
 # Mantida por compatibilidade com is_installed() / update dos PCs ja implantados.
 INSTALL_DIR_RELATIVE = r"DeskRudder\Acesso Remoto"
 WEBSITE_URL = "https://deskrudder.com.br/"
 COPYRIGHT_LINE = "Copyright © 2026 DeskRudder"
+# AppData isolado do Duplex Suporte (nao reutiliza DeskRudder/DeskRemote).
+DUPLEX_SUPORTE_APPDATA_ORG = "DuplexSoft"
+DUPLEX_SUPORTE_APPDATA_APP = "Duplex Suporte"
 # Canais de atualizacao (Release GitHub).
 RELEASE_TAG_CLIENTE = "acesso-remoto-windows"
 RELEASE_TAG_ATENDENTE = "acesso-remoto-controle-windows"
 RELEASE_TAG_ATENDENTE_FLUTTER = "acesso-remoto-controle-flutter-windows"
 RELEASE_TAG_CLIENTE_FLUTTER = "acesso-remoto-windows-flutter"
+RELEASE_TAG_DUPLEX_SUPORTE_FLUTTER = "duplex-suporte-windows-flutter"
 INSTALLER_NAME_CLIENTE = "DeskRudder-AcessoRemoto.exe"
 INSTALLER_NAME_ATENDENTE = "DeskRudder-AcessoRemoto-Controle.exe"
 # Flutter v2: nomes curtos no download (Release tag GitHub continua acesso-remoto-*-flutter-windows).
 INSTALLER_NAME_ATENDENTE_FLUTTER = "deskremote-atendente.exe"
 INSTALLER_NAME_CLIENTE_FLUTTER = "deskremote-cliente.exe"
+INSTALLER_NAME_DUPLEX_SUPORTE_FLUTTER = "duplex-suporte.exe"
 # Flutter (cliente e atendente): sem hbbs da Duplex no binário. O app puxa
 # o servidor da instância (token no cliente; login no atendente).
+# duplexsuporte embute o hbbs de server.config.json (piloto).
 HOST_FLUTTER_CLIENTE_PENDENTE = "deskremote.invalid"
 KEY_FLUTTER_CLIENTE_PENDENTE = "pendente-token"
 
@@ -138,10 +153,39 @@ def _selftest_sciter_copy() -> None:
         raise SystemExit("selftest: string TIS do erro ainda tem UTF-8 literal")
 
 
+def configurar_identidade(profile: str) -> None:
+    """Nome de produto / empresa / exe conforme o profile."""
+    global PRODUCT_DISPLAY_NAME, SHORTCUT_DISPLAY_NAME, COMPANY_DISPLAY_NAME
+    global EXE_APP_NAME, WEBSITE_URL, COPYRIGHT_LINE
+    global POWERED_BY_DISPLAY_NAME, POWERED_BY_URL
+    if profile == "duplexsuporte":
+        PRODUCT_DISPLAY_NAME = "Duplex Suporte"
+        SHORTCUT_DISPLAY_NAME = PRODUCT_DISPLAY_NAME
+        COMPANY_DISPLAY_NAME = "DuplexSoft"
+        EXE_APP_NAME = "DuplexSuporte"
+        WEBSITE_URL = "https://duplexsoft.com.br/"
+        COPYRIGHT_LINE = "Copyright © 2026 DuplexSoft"
+        # Credito no rodape aponta para o DeskRudder (painel), nao o site DuplexSoft.
+        POWERED_BY_DISPLAY_NAME = "DeskRudder"
+        POWERED_BY_URL = "https://deskrudder.com.br/"
+    else:
+        PRODUCT_DISPLAY_NAME = "DeskRemote"
+        SHORTCUT_DISPLAY_NAME = PRODUCT_DISPLAY_NAME
+        COMPANY_DISPLAY_NAME = "DeskRudder"
+        EXE_APP_NAME = "DeskRudder"
+        WEBSITE_URL = "https://deskrudder.com.br/"
+        COPYRIGHT_LINE = "Copyright © 2026 DeskRudder"
+        POWERED_BY_DISPLAY_NAME = "DeskRudder"
+        POWERED_BY_URL = WEBSITE_URL
+
+
 def configurar_canal_update(profile: str, ui: str = "sciter") -> None:
-    """Define URLs de version.json / download conforme cliente/atendente e Sciter/Flutter."""
+    """Define URLs de version.json / download conforme profile e Sciter/Flutter."""
     global UPDATE_VERSION_JSON_URL, DOWNLOAD_INSTALLER_URL, UPDATE_RELEASE_TAG
-    if ui == "flutter" and profile == "cliente":
+    if ui == "flutter" and profile == "duplexsuporte":
+        tag = RELEASE_TAG_DUPLEX_SUPORTE_FLUTTER
+        nome = INSTALLER_NAME_DUPLEX_SUPORTE_FLUTTER
+    elif ui == "flutter" and profile == "cliente":
         tag = RELEASE_TAG_CLIENTE_FLUTTER
         nome = INSTALLER_NAME_CLIENTE_FLUTTER
     elif ui == "flutter":
@@ -216,6 +260,19 @@ def _selftest_client_version_linhas() -> None:
         raise SystemExit("selftest: canal Flutter cliente nao aponta para tag paralela")
     if INSTALLER_NAME_CLIENTE_FLUTTER not in DOWNLOAD_INSTALLER_URL:
         raise SystemExit("selftest: download Flutter cliente com nome errado")
+    configurar_canal_update("duplexsuporte", "flutter")
+    if UPDATE_RELEASE_TAG != RELEASE_TAG_DUPLEX_SUPORTE_FLUTTER:
+        raise SystemExit("selftest: canal Flutter duplexsuporte nao aponta para tag")
+    if INSTALLER_NAME_DUPLEX_SUPORTE_FLUTTER not in DOWNLOAD_INSTALLER_URL:
+        raise SystemExit("selftest: download Flutter duplexsuporte com nome errado")
+    configurar_identidade("duplexsuporte")
+    if PRODUCT_DISPLAY_NAME != "Duplex Suporte" or EXE_APP_NAME != "DuplexSuporte":
+        raise SystemExit("selftest: identidade duplexsuporte incorreta")
+    if POWERED_BY_DISPLAY_NAME != "DeskRudder" or "deskrudder.com.br" not in POWERED_BY_URL:
+        raise SystemExit("selftest: credito DeskRudder ausente no duplexsuporte")
+    configurar_identidade("cliente")
+    if PRODUCT_DISPLAY_NAME != "DeskRemote" or EXE_APP_NAME != "DeskRudder":
+        raise SystemExit("selftest: identidade DeskRemote nao restaurada")
     configurar_canal_update("atendente", "sciter")
     if UPDATE_RELEASE_TAG != RELEASE_TAG_ATENDENTE:
         raise SystemExit("selftest: canal Sciter atendente invertido")
@@ -300,8 +357,10 @@ def copy_flutter_icons(brand: Path, src: Path) -> None:
 
     assets = src / "flutter" / "assets"
     if assets.is_dir():
-        # Painel esquerdo: 512 LANCZOS (1024 no Flutter 96px virava quadradinho).
-        logo = kit / "05_ui_logo" / "ui-logo-512.png"
+        # Painel esquerdo: preferir lockup largo (D+nome); senao logo quadrada.
+        logo = brand / "ui-logo-wide-512.png"
+        if not logo.is_file():
+            logo = kit / "05_ui_logo" / "ui-logo-512.png"
         if not logo.is_file():
             logo = brand / "ui-logo-512.png"
         if not logo.is_file():
@@ -310,6 +369,14 @@ def copy_flutter_icons(brand: Path, src: Path) -> None:
             for name in ("logo.png", "logo_dark.png", "logo_light.png"):
                 shutil.copy2(logo, assets / name)
             print(f"  flutter assets/logo.png ({logo.name})", flush=True)
+
+        # Rodape Duplex Soft (D + nome) — so quando a arte existe no branding.
+        powered = brand / "powered-duplexsoft-512.png"
+        if not powered.is_file():
+            powered = brand / "powered-duplexsoft-256.png"
+        if powered.is_file():
+            shutil.copy2(powered, assets / "powered.png")
+            print(f"  flutter assets/powered.png ({powered.name})", flush=True)
 
         # Barra de título: ico com borda branca (128 → loadIcon(24) com FilterQuality.high).
         mark = kit / "06_ui_icon" / "ui-icon-128.png"
@@ -375,7 +442,7 @@ _FLUTTER_HOME_SETTINGS = """            if (isOutgoingOnly)
 """
 
 _FLUTTER_HOME_FOOTER_MARKER = "// DeskRemote: marca e versao no rodape do painel esquerdo."
-_FLUTTER_INCOMING_STATUS_MARKER = "// DeskRemote: marca acima do status da rede."
+_FLUTTER_INCOMING_STATUS_MARKER = "// DeskRemote: marca abaixo do status (Pronto)."
 
 # loadPowered no rodape + versao (get_version / CLIENT_VERSION) + engrenagem.
 # Só no atendente (outgoing): no cliente o status da rede fica no fluxo do painel.
@@ -476,44 +543,51 @@ _FLUTTER_INCOMING_STATUS_RE = re.compile(
     re.DOTALL,
 )
 
+# Versao + Pronto + «Desenvolvido por» centralizados no rodape incoming.
 _FLUTTER_INCOMING_STATUS_NEW = (
+    "        Align(\n"
+    "          alignment: Alignment.center,\n"
+    "          child: FutureBuilder<String>(\n"
+    "            future: bind.mainGetVersion(),\n"
+    "            builder: (context, snap) {\n"
+    "              final v = (snap.data ?? '').trim();\n"
+    "              if (v.isEmpty) {\n"
+    "                return const SizedBox.shrink();\n"
+    "              }\n"
+    "              return Opacity(\n"
+    "                opacity: 0.5,\n"
+    "                child: Text(\n"
+    "                  '${translate(\"Version\")} $v',\n"
+    "                  overflow: TextOverflow.ellipsis,\n"
+    "                  style: Theme.of(context)\n"
+    "                      .textTheme\n"
+    "                      .bodySmall\n"
+    "                      ?.copyWith(fontSize: 10),\n"
+    "                ),\n"
+    "              ).marginOnly(top: 2, bottom: 8);\n"
+    "            },\n"
+    "          ),\n"
+    "        ),\n"
+    "        Align(\n"
+    "          alignment: Alignment.center,\n"
+    "          child: OnlineStatusWidget(\n"
+    "            onSvcStatusChanged: () {\n"
+    "              if (isInHomePage()) {\n"
+    "                Future.delayed(Duration(milliseconds: 300), () {\n"
+    "                  _updateWindowSize();\n"
+    "                });\n"
+    "              }\n"
+    "            },\n"
+    "          ).marginOnly(bottom: 2, top: 4),\n"
+    "        ),\n"
     "        "
     + _FLUTTER_INCOMING_STATUS_MARKER
-    + """
-        if (bind.isCustomClient())
-          Align(
-            alignment: Alignment.center,
-            child: loadPowered(context),
-          ),
-        FutureBuilder<String>(
-          future: bind.mainGetVersion(),
-          builder: (context, snap) {
-            final v = (snap.data ?? '').trim();
-            if (v.isEmpty) {
-              return const SizedBox.shrink();
-            }
-            return Opacity(
-              opacity: 0.5,
-              child: Text(
-                '${translate("Version")} $v',
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(fontSize: 10),
-              ),
-            ).marginOnly(top: 2, bottom: 8);
-          },
-        ),
-        OnlineStatusWidget(
-          onSvcStatusChanged: () {
-            if (isInHomePage()) {
-              Future.delayed(Duration(milliseconds: 300), () {
-                _updateWindowSize();
-              });
-            }
-          },
-        ).marginOnly(bottom: 6, right: 6, top: 4)"""
+    + "\n"
+    "        if (bind.isCustomClient())\n"
+    "          Align(\n"
+    "            alignment: Alignment.center,\n"
+    "            child: loadPowered(context),\n"
+    "          ).marginOnly(bottom: 6),\n"
 )
 
 
@@ -569,14 +643,14 @@ def patch_flutter_home_footer(home_dart: Path) -> None:
 
 
 def patch_flutter_powered_url(common_dart: Path) -> None:
-    """Link do 'Desenvolvido por' no Flutter -> site DeskRudder."""
+    """Link do 'Desenvolvido por' no Flutter -> painel/site (POWERED_BY_URL)."""
     if not common_dart.is_file():
         return
     text = common_dart.read_text(encoding="utf-8")
     old = "launchUrl(Uri.parse('https://rustdesk.com'));"
-    url = WEBSITE_URL.rstrip("/")
+    url = POWERED_BY_URL.rstrip("/")
     new = f"launchUrl(Uri.parse('{url}'));"
-    if new in text:
+    if f"Uri.parse('{url}')" in text and old not in text:
         print("  flutter loadPowered URL ja patchado", flush=True)
         return
     if old not in text:
@@ -609,7 +683,7 @@ def _selftest_flutter_home_footer() -> None:
     if _FLUTTER_HOME_FOOTER_MARKER not in out:
         raise SystemExit("selftest flutter: marcador do rodape ausente")
     if _FLUTTER_INCOMING_STATUS_MARKER not in out:
-        raise SystemExit("selftest flutter: marca acima do status da rede ausente")
+        raise SystemExit("selftest flutter: marca abaixo do Pronto ausente")
     if "if (isOutgoingOnly)" not in out:
         raise SystemExit("selftest flutter: rodape overlay deve ser so do atendente")
     if "mainGetVersion()" not in out:
@@ -619,9 +693,9 @@ def _selftest_flutter_home_footer() -> None:
     if out.count("loadPowered(context)") != 2:
         raise SystemExit("selftest flutter: loadPowered no atendente e no cliente")
     if _FLUTTER_INCOMING_STATUS_MARKER not in out or "OnlineStatusWidget(" not in out:
-        raise SystemExit("selftest flutter: status da rede deve ficar abaixo da marca")
-    if out.find(_FLUTTER_INCOMING_STATUS_MARKER) > out.find("OnlineStatusWidget("):
-        raise SystemExit("selftest flutter: Desenvolvido por deve vir antes de Conectando")
+        raise SystemExit("selftest flutter: status da rede e marca devem coexistir")
+    if out.find("OnlineStatusWidget(") > out.find(_FLUTTER_INCOMING_STATUS_MARKER):
+        raise SystemExit("selftest flutter: Desenvolvido por deve vir abaixo do Pronto")
     if "EdgeInsets.only(bottom: 64)" not in out:
         raise SystemExit("selftest flutter: padding do scroll ausente")
     out2 = apply_flutter_home_footer_text(out)
@@ -638,7 +712,9 @@ def _selftest_flutter_home_footer() -> None:
         raise SystemExit("selftest flutter: regex nao reconhece OnlineStatusWidget com outro indent")
     via_re = _aplicar_status_incoming(variante)
     if _FLUTTER_INCOMING_STATUS_MARKER not in via_re:
-        raise SystemExit("selftest flutter: fallback regex nao inseriu a marca acima do status")
+        raise SystemExit("selftest flutter: fallback regex nao inseriu a marca abaixo do status")
+    if via_re.find("OnlineStatusWidget(") > via_re.find(_FLUTTER_INCOMING_STATUS_MARKER):
+        raise SystemExit("selftest flutter: fallback regex deve por marca abaixo do Pronto")
     _selftest_flutter_recent_ui()
 
 
@@ -854,7 +930,8 @@ _FLUTTER_LOAD_LOGO_ALIGN = """      Align(
       ),
 """
 
-_FLUTTER_LOAD_LOGO_NAMED = """      Align(
+def _flutter_load_logo_named() -> str:
+    return f"""      Align(
         alignment: Alignment.center,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -864,7 +941,7 @@ _FLUTTER_LOAD_LOGO_NAMED = """      Align(
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 2),
               child: Text(
-                'DeskRemote',
+                '{PRODUCT_DISPLAY_NAME}',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
@@ -883,7 +960,7 @@ def apply_flutter_logo_app_name_text(text: str) -> str:
         return text
     if _FLUTTER_LOAD_LOGO_ALIGN not in text:
         raise SystemExit("flutter desktop_home_page: Align loadLogo nao encontrado")
-    return text.replace(_FLUTTER_LOAD_LOGO_ALIGN, _FLUTTER_LOAD_LOGO_NAMED, 1)
+    return text.replace(_FLUTTER_LOAD_LOGO_ALIGN, _flutter_load_logo_named(), 1)
 
 
 def apply_flutter_recent_tabs_text(text: str) -> str:
@@ -1226,9 +1303,11 @@ _FLUTTER_TABBAR_TITLE = """                            child: const Text(
                               style: TextStyle(fontSize: 13),
                             ).marginOnly(left: 2))"""
 
-_FLUTTER_TABBAR_TITLE_NEW = """                            child: Text(
+
+def _flutter_tabbar_title_new() -> str:
+    return f"""                            child: Text(
                               // DeskRemote: titulo da barra customizada.
-                              "DeskRemote",
+                              "{PRODUCT_DISPLAY_NAME}",
                               style: TextStyle(
                                 fontSize: 13,
                                 color: Theme.of(context).colorScheme.onSurface,
@@ -1241,7 +1320,7 @@ def apply_flutter_tabbar_text(text: str) -> str:
         return text
     if _FLUTTER_TABBAR_TITLE not in text:
         raise SystemExit("flutter tabbar_widget: titulo RustDesk nao encontrado")
-    return text.replace(_FLUTTER_TABBAR_TITLE, _FLUTTER_TABBAR_TITLE_NEW, 1)
+    return text.replace(_FLUTTER_TABBAR_TITLE, _flutter_tabbar_title_new(), 1)
 
 
 _FLUTTER_SERVER_FROM = """  /// from local options
@@ -1346,17 +1425,8 @@ def apply_flutter_network_text(text: str, host: str) -> str:
 
 
 _FLUTTER_ABOUT_TITLE = "        child: _Card(title: translate('About RustDesk'), children: ["
-_FLUTTER_ABOUT_TITLE_NEW = (
-    "        child: _Card(title: 'Sobre o DeskRemote', children: ["
-)
 _FLUTTER_ABOUT_VERSION = """              SelectionArea(
                   child: Text('${translate('Version')}: $version')
-                      .marginSymmetric(vertical: 4.0)),"""
-_FLUTTER_ABOUT_VERSION_NEW = """              SelectionArea(
-                  child: Text('${translate('Version')}: $version')
-                      .marginSymmetric(vertical: 4.0)),
-              SelectionArea(
-                  child: const Text('Desenvolvido pela DeskRudder')
                       .marginSymmetric(vertical: 4.0)),"""
 _FLUTTER_ABOUT_PRIVACY = """              InkWell(
                   onTap: () {
@@ -1372,21 +1442,40 @@ _FLUTTER_ABOUT_COPYRIGHT = (
     "'Copyright © ${DateTime.now().toString().substring(0, 4)} "
     "Purslane Tech Pte. Ltd.\\n$license'"
 )
-_FLUTTER_ABOUT_COPYRIGHT_NEW = (
-    "'Copyright © ${DateTime.now().toString().substring(0, 4)} DeskRudder\\n$license'"
-)
+
+
+def _flutter_about_title_new() -> str:
+    return f"        child: _Card(title: 'Sobre o {PRODUCT_DISPLAY_NAME}', children: ["
+
+
+def _flutter_about_version_new() -> str:
+    return f"""              SelectionArea(
+                  child: Text('${{translate('Version')}}: $version')
+                      .marginSymmetric(vertical: 4.0)),
+              SelectionArea(
+                  child: const Text('Desenvolvido pela {COMPANY_DISPLAY_NAME}')
+                      .marginSymmetric(vertical: 4.0)),"""
+
+
+def _flutter_about_copyright_new() -> str:
+    return (
+        "'Copyright © ${DateTime.now().toString().substring(0, 4)} "
+        f"{COMPANY_DISPLAY_NAME}\\n$license'"
+    )
 
 
 def apply_flutter_about_text(text: str) -> str:
-    if "Desenvolvido pela DeskRudder" in text and "Sobre o DeskRemote" in text:
+    sobre = f"Sobre o {PRODUCT_DISPLAY_NAME}"
+    desenvolvido = f"Desenvolvido pela {COMPANY_DISPLAY_NAME}"
+    if desenvolvido in text and sobre in text:
         if "rustdesk.com/privacy" not in text and "Purslane" not in text:
             return text
     if _FLUTTER_ABOUT_TITLE not in text:
         raise SystemExit("flutter settings: titulo About RustDesk nao encontrado")
-    text = text.replace(_FLUTTER_ABOUT_TITLE, _FLUTTER_ABOUT_TITLE_NEW, 1)
+    text = text.replace(_FLUTTER_ABOUT_TITLE, _flutter_about_title_new(), 1)
     if _FLUTTER_ABOUT_VERSION not in text:
         raise SystemExit("flutter settings: linha de versao do Sobre nao encontrada")
-    text = text.replace(_FLUTTER_ABOUT_VERSION, _FLUTTER_ABOUT_VERSION_NEW, 1)
+    text = text.replace(_FLUTTER_ABOUT_VERSION, _flutter_about_version_new(), 1)
     if _FLUTTER_ABOUT_PRIVACY not in text:
         raise SystemExit("flutter settings: Declaracao de privacidade nao encontrada")
     text = text.replace(_FLUTTER_ABOUT_PRIVACY, "", 1)
@@ -1396,7 +1485,7 @@ def apply_flutter_about_text(text: str) -> str:
     text = text.replace(_FLUTTER_ABOUT_SITE, f"                    launchUrlString('{url}');", 1)
     if _FLUTTER_ABOUT_COPYRIGHT not in text:
         raise SystemExit("flutter settings: copyright Purslane nao encontrado")
-    return text.replace(_FLUTTER_ABOUT_COPYRIGHT, _FLUTTER_ABOUT_COPYRIGHT_NEW, 1)
+    return text.replace(_FLUTTER_ABOUT_COPYRIGHT, _flutter_about_copyright_new(), 1)
 
 
 def patch_flutter_runner_rc(path: Path) -> None:
@@ -1407,16 +1496,19 @@ def patch_flutter_runner_rc(path: Path) -> None:
     orig = text
     text = text.replace(
         '"CompanyName", "Purslane Tech Pte. Ltd."',
-        '"CompanyName", "DeskRudder"',
+        f'"CompanyName", "{COMPANY_DISPLAY_NAME}"',
     )
     text = text.replace(
         '"FileDescription", "RustDesk Remote Desktop"',
         f'"FileDescription", "{PRODUCT_DISPLAY_NAME}"',
     )
-    text = text.replace('"InternalName", "rustdesk"', '"InternalName", "DeskRudder"')
+    text = text.replace(
+        '"InternalName", "rustdesk"',
+        f'"InternalName", "{EXE_APP_NAME}"',
+    )
     text = text.replace(
         '"OriginalFilename", "rustdesk.exe"',
-        '"OriginalFilename", "DeskRudder.exe"',
+        f'"OriginalFilename", "{EXE_APP_NAME}.exe"',
     )
     text = text.replace(
         '"ProductName", "RustDesk"',
@@ -1434,7 +1526,10 @@ def patch_flutter_runner_rc(path: Path) -> None:
     if n < 1:
         raise SystemExit(f"LegalCopyright nao encontrado em {path}")
     path.write_text(text, encoding="utf-8")
-    print("  flutter Runner.rc: produto/copyright DeskRudder", flush=True)
+    print(
+        f"  flutter Runner.rc: produto/copyright {COMPANY_DISPLAY_NAME}",
+        flush=True,
+    )
 
 
 def apply_flutter_common_vinculo_import_text(text: str) -> str:
@@ -1989,7 +2084,7 @@ def apply_flutter_lock_password_text(text: str) -> str:
 
 
 def apply_flutter_hide_password_edit_text(text: str) -> str:
-    """Remove o lapis de senha na home do cliente."""
+    """Remove o lapis de senha na home (cliente frota / Duplex Suporte)."""
     if "DeskRemote: senha permanente so no painel" in text:
         return text
     new_text, n = re.subn(
@@ -2001,6 +2096,504 @@ def apply_flutter_hide_password_edit_text(text: str) -> str:
     if n < 1:
         raise SystemExit("flutter home: lapis Change Password nao encontrado")
     return new_text
+
+
+_DUPLEX_LOGO_SIZE_MARKER = "Duplex Suporte: lockup largo no topo"
+_DUPLEX_PANE_WIDTH_MARKER = "Duplex Suporte: tip + lockup"  # painel incoming ~340px
+_DUPLEX_COPY_ALL_MARKER = "Duplex Suporte: copiar ID + senha de uma vez"
+_DUPLEX_HIDE_QUIT_MARKER = "Duplex Suporte: sem botao Sair"
+_DUPLEX_TIP_WIDTH_MARKER = "Duplex Suporte: tip em largura total"
+_DUPLEX_COMPACT_LAYOUT_MARKER = "Duplex Suporte: layout compacto (sem vao morto)"
+_DUPLEX_ID_MENU_MARKER = "Duplex Suporte: menu ID so copiar"
+_DUPLEX_SETTINGS_MIN_MARKER = "Duplex Suporte: settings so Sobre"
+
+
+def apply_flutter_logo_size_duplex_text(text: str) -> str:
+    """Lockup D+DuplexSoft mais largo no topo (incoming-only)."""
+    if _DUPLEX_LOGO_SIZE_MARKER in text:
+        return text
+    old = """          return Container(
+            // DeskRemote: logo do painel esquerdo.
+            constraints: BoxConstraints(maxWidth: 160, maxHeight: 160),
+            child: image,
+          ).marginOnly(left: 16, right: 16, top: 16);"""
+    new = f"""          return Container(
+            // DeskRemote: logo do painel esquerdo.
+            // {_DUPLEX_LOGO_SIZE_MARKER}
+            constraints: BoxConstraints(maxWidth: 280, maxHeight: 64),
+            child: image,
+          ).marginOnly(left: 16, right: 16, top: 28);"""
+    if old not in text:
+        raise SystemExit("flutter common.dart: logo DeskRemote 160 nao encontrada (duplex)")
+    text = text.replace(old, new, 1)
+    if "cacheWidth: 320" in text:
+        text = text.replace("cacheWidth: 320,", "cacheWidth: 640, // Duplex Suporte: lockup", 1)
+    return text
+
+
+def apply_flutter_pane_width_duplex_text(text: str) -> str:
+    """Painel incoming mais largo para tip e lockup caberem sem wrap precoce."""
+    if _DUPLEX_PANE_WIDTH_MARKER in text:
+        return text
+    old = _FLUTTER_PANE_WIDTH_NEW
+    new = f"        width: isIncomingOnly ? 340.0 : 224.0, // {_DUPLEX_PANE_WIDTH_MARKER}\n"
+    if old not in text:
+        # Ainda no valor upstream (antes do patch DeskRemote).
+        if _FLUTTER_PANE_WIDTH in text:
+            text = text.replace(_FLUTTER_PANE_WIDTH, new, 1)
+            return text
+        raise SystemExit("flutter home: largura do painel nao encontrada (duplex)")
+    return text.replace(old, new, 1)
+
+
+def apply_flutter_incoming_window_size_duplex_text(text: str) -> str:
+    """Janela incoming mais baixa: cabe o conteudo sem faixa vazia."""
+    marker = "Duplex Suporte: janela incoming compacta"
+    if marker in text:
+        return text
+    old = "var imcomingOnlyHomeSize = Size(280, 300);"
+    # Largura 340; altura acompanha o conteudo (sem faixa vazia do Expanded).
+    new = f"var imcomingOnlyHomeSize = Size(340, 400); // {marker}"
+    if old not in text:
+        # Ja patchado com valor antigo — atualiza.
+        text2, n = re.subn(
+            r"var imcomingOnlyHomeSize = Size\(380, \d+\);[^\n]*",
+            new,
+            text,
+            count=1,
+        )
+        if n:
+            return text2
+        text2, n = re.subn(
+            r"var imcomingOnlyHomeSize = Size\(340, \d+\);[^\n]*",
+            new,
+            text,
+            count=1,
+        )
+        if n and "janela incoming compacta" in text2:
+            return text2
+        raise SystemExit("flutter common.dart: imcomingOnlyHomeSize 280 nao encontrado")
+    return text.replace(old, new, 1)
+
+
+def apply_flutter_compact_layout_duplex_text(text: str) -> str:
+    """Remove o Expanded (vao cinza) e o padding inferior excessivo do scroll."""
+    if _DUPLEX_COMPACT_LAYOUT_MARKER in text:
+        return text
+    # Padding 64 era para o rodape overlay do atendente; no QS sobra faixa vazia.
+    old_pad = "padding: const EdgeInsets.only(bottom: 64),"
+    new_pad = (
+        f"// {_DUPLEX_COMPACT_LAYOUT_MARKER}\n"
+        "                  padding: const EdgeInsets.only(bottom: 10),"
+    )
+    if old_pad in text:
+        text = text.replace(old_pad, new_pad, 1)
+    elif "padding: const EdgeInsets.only(bottom: 10)," not in text:
+        raise SystemExit("flutter home: padding bottom do scroll nao encontrado")
+
+    old_exp = "                Expanded(child: Container())"
+    new_exp = (
+        f"                // {_DUPLEX_COMPACT_LAYOUT_MARKER}: sem Expanded\n"
+        "                if (!isIncomingOnly) Expanded(child: Container())"
+    )
+    if old_exp not in text:
+        if "if (!isIncomingOnly) Expanded(child: Container())" in text:
+            return text
+        raise SystemExit("flutter home: Expanded do painel nao encontrado")
+    return text.replace(old_exp, new_exp, 1)
+
+
+def apply_flutter_tip_full_width_duplex_text(text: str) -> str:
+    """desk_tip usa quase toda a largura do painel antes de quebrar linha."""
+    if _DUPLEX_TIP_WIDTH_MARKER in text:
+        return text
+    old = """      padding:
+          const EdgeInsets.only(left: 20.0, right: 16, top: 16.0, bottom: 5),"""
+    new = f"""      // {_DUPLEX_TIP_WIDTH_MARKER}
+      padding:
+          const EdgeInsets.only(left: 14.0, right: 12, top: 18.0, bottom: 8),"""
+    if old not in text:
+        raise SystemExit("flutter home: padding do buildTip nao encontrado")
+    return text.replace(old, new, 1)
+
+
+def apply_flutter_copy_id_password_duplex_text(text: str) -> str:
+    """Botao unico para copiar ID + senha (ao lado do refresh)."""
+    if _DUPLEX_COPY_ALL_MARKER in text:
+        return text
+    old_decl = "    RxBool refreshHover = false.obs;\n    RxBool editHover = false.obs;"
+    new_decl = (
+        "    RxBool refreshHover = false.obs;\n"
+        "    RxBool editHover = false.obs;\n"
+        "    RxBool copyAllHover = false.obs;"
+    )
+    if old_decl not in text:
+        raise SystemExit("flutter home: refreshHover/editHover nao encontrados")
+    text = text.replace(old_decl, new_decl, 1)
+
+    anchor = (
+        "                          onHover: (value) => refreshHover.value = value,\n"
+        "                        ).marginOnly(right: 8, top: 4),\n"
+        "                      if (!bind.isDisableSettings())"
+    )
+    insert = (
+        "                          onHover: (value) => refreshHover.value = value,\n"
+        "                        ).marginOnly(right: 8, top: 4),\n"
+        f"                      // {_DUPLEX_COPY_ALL_MARKER}\n"
+        "                      if (showOneTime)\n"
+        "                        InkWell(\n"
+        "                          child: Tooltip(\n"
+        "                            message: 'Copiar ID e senha',\n"
+        "                            child: Obx(\n"
+        "                              () => Icon(\n"
+        "                                Icons.copy_all,\n"
+        "                                color: copyAllHover.value\n"
+        "                                    ? textColor\n"
+        "                                    : Color(0xFFDDDDDD),\n"
+        "                                size: 22,\n"
+        "                              ).marginOnly(right: 8, top: 4),\n"
+        "                            ),\n"
+        "                          ),\n"
+        "                          onTap: () {\n"
+        "                            final id = model.serverId.text.trim();\n"
+        "                            final pw = model.serverPasswd.text.trim();\n"
+        "                            final parts = <String>[];\n"
+        "                            if (id.isNotEmpty) parts.add(id);\n"
+        "                            if (pw.isNotEmpty) parts.add(pw);\n"
+        "                            if (parts.isEmpty) return;\n"
+        "                            Clipboard.setData(\n"
+        "                                ClipboardData(text: parts.join('\\n')));\n"
+        "                            showToast(translate('Copied'));\n"
+        "                          },\n"
+        "                          onHover: (value) => copyAllHover.value = value,\n"
+        "                        ),\n"
+        "                      if (!bind.isDisableSettings())"
+    )
+    if anchor not in text:
+        raise SystemExit("flutter home: ancora do refresh de senha nao encontrada")
+    return text.replace(anchor, insert, 1)
+
+
+def apply_flutter_hide_quit_duplex_text(text: str) -> str:
+    """Remove o botao Sair (Quit) do rodape incoming-only."""
+    if _DUPLEX_HIDE_QUIT_MARKER in text:
+        return text
+    old = """    if (bind.isIncomingOnly()) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: OutlinedButton(
+          onPressed: () {
+            SystemNavigator.pop(); // Close the application
+            // https://github.com/flutter/flutter/issues/66631
+            if (isWindows) {
+              exit(0);
+            }
+          },
+          child: Text(translate('Quit')),
+        ),
+      ).marginAll(14);
+    }"""
+    new = f"""    if (bind.isIncomingOnly()) {{
+      // {_DUPLEX_HIDE_QUIT_MARKER} (fecha pelo X da janela).
+      return const SizedBox.shrink();
+    }}"""
+    if old not in text:
+        raise SystemExit("flutter home: botao Quit incoming-only nao encontrado")
+    return text.replace(old, new, 1)
+
+
+_FLUTTER_ID_POPUP_MENU = """  Widget buildPopupMenu(BuildContext context) {
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    RxBool hover = false.obs;
+    return InkWell(
+      onTap: DesktopTabPage.onAddSetting,
+      child: Tooltip(
+        message: translate('Settings'),
+        child: Obx(
+          () => CircleAvatar(
+            radius: 15,
+            backgroundColor: hover.value
+                ? Theme.of(context).scaffoldBackgroundColor
+                : Theme.of(context).colorScheme.background,
+            child: Icon(
+              Icons.more_vert_outlined,
+              size: 20,
+              color: hover.value ? textColor : textColor?.withOpacity(0.5),
+            ),
+          ),
+        ),
+      ),
+      onHover: (value) => hover.value = value,
+    );
+  }
+"""
+
+
+def apply_flutter_id_menu_duplex_text(text: str) -> str:
+    """Troca Configuracoes do ⋮ por menu minimo: Copiar ID / Copiar ID e senha."""
+    if _DUPLEX_ID_MENU_MARKER in text:
+        return text
+    if _FLUTTER_ID_POPUP_MENU not in text:
+        raise SystemExit("flutter home: buildPopupMenu (Settings) nao encontrado")
+    new = f"""  Widget buildPopupMenu(BuildContext context) {{
+    // {_DUPLEX_ID_MENU_MARKER}
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    RxBool hover = false.obs;
+    final model = gFFI.serverModel;
+    return MouseRegion(
+      onEnter: (_) => hover.value = true,
+      onExit: (_) => hover.value = false,
+      child: PopupMenuButton<String>(
+        tooltip: 'Copiar',
+        padding: EdgeInsets.zero,
+        onSelected: (value) {{
+          final id = model.serverId.text.trim();
+          final pw = model.serverPasswd.text.trim();
+          if (value == 'id') {{
+            if (id.isEmpty) return;
+            Clipboard.setData(ClipboardData(text: id));
+            showToast(translate('Copied'));
+          }} else if (value == 'id_pw') {{
+            final parts = <String>[];
+            if (id.isNotEmpty) parts.add(id);
+            if (pw.isNotEmpty) parts.add(pw);
+            if (parts.isEmpty) return;
+            Clipboard.setData(ClipboardData(text: parts.join('\\n')));
+            showToast(translate('Copied'));
+          }}
+        }},
+        itemBuilder: (context) => const [
+          PopupMenuItem(value: 'id', child: Text('Copiar ID')),
+          PopupMenuItem(value: 'id_pw', child: Text('Copiar ID e senha')),
+        ],
+        child: Obx(
+          () => CircleAvatar(
+            radius: 15,
+            backgroundColor: hover.value
+                ? Theme.of(context).scaffoldBackgroundColor
+                : Theme.of(context).colorScheme.background,
+            child: Icon(
+              Icons.more_vert_outlined,
+              size: 20,
+              color: hover.value ? textColor : textColor?.withOpacity(0.5),
+            ),
+          ),
+        ),
+      ),
+    );
+  }}
+"""
+    return text.replace(_FLUTTER_ID_POPUP_MENU, new, 1)
+
+
+_FLUTTER_SETTINGS_TABKEYS = """  static final List<SettingsTabKey> tabKeys = [
+    if (bind.mainGetBuildinOption(key: kOptionHideGeneralSetting) != 'Y')
+      SettingsTabKey.general,
+    if (!isWeb &&
+        !bind.isOutgoingOnly() &&
+        !bind.isDisableSettings() &&
+        bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y')
+      SettingsTabKey.safety,
+    if (!bind.isDisableSettings() &&
+        bind.mainGetBuildinOption(key: kOptionHideNetworkSetting) != 'Y')
+      SettingsTabKey.network,
+    if (!bind.isIncomingOnly()) SettingsTabKey.display,
+    if (!bind.isDisableAccount()) SettingsTabKey.account,
+    if (isWindows &&
+        !bind.isDisableSettings() &&
+        bind.mainGetBuildinOption(key: kOptionHideRemotePrinterSetting) != 'Y')
+      SettingsTabKey.printer,
+    SettingsTabKey.about,
+  ];
+"""
+
+
+def apply_flutter_settings_minimal_duplex_text(text: str) -> str:
+    """Settings do Duplex Suporte: so a aba Sobre (sem Geral/Seguranca/Rede)."""
+    if _DUPLEX_SETTINGS_MIN_MARKER in text:
+        return text
+    if _FLUTTER_SETTINGS_TABKEYS not in text:
+        raise SystemExit("flutter settings: lista tabKeys nao encontrada")
+    new = f"""  static final List<SettingsTabKey> tabKeys = [
+    // {_DUPLEX_SETTINGS_MIN_MARKER}
+    SettingsTabKey.about,
+  ];
+"""
+    return text.replace(_FLUTTER_SETTINGS_TABKEYS, new, 1)
+
+
+def _selftest_duplex_qs_ui() -> None:
+    """Patches QuickSupport do Duplex Suporte (logo, tip, copiar, Sair)."""
+    configurar_identidade("duplexsuporte")
+    common = apply_flutter_logo_size_text(
+        "          return Container(\n"
+        "            constraints: BoxConstraints(maxWidth: 300, maxHeight: 60),\n"
+        "            child: image,\n"
+        "          ).marginOnly(left: 12, right: 12, top: 12);\n"
+        + _FLUTTER_LOGO_IMAGE
+    )
+    common = apply_flutter_logo_size_duplex_text(common)
+    if _DUPLEX_LOGO_SIZE_MARKER not in common or "maxHeight: 64" not in common:
+        raise SystemExit("selftest duplex: lockup largo ausente")
+    if "cacheWidth: 640" not in common:
+        raise SystemExit("selftest duplex: cacheWidth 640 ausente")
+    if apply_flutter_logo_size_duplex_text(common) != common:
+        raise SystemExit("selftest duplex: logo nao e idempotente")
+    common = apply_flutter_incoming_window_size_duplex_text(
+        "var imcomingOnlyHomeSize = Size(280, 300);\n"
+    )
+    if "Size(340, 400)" not in common:
+        raise SystemExit("selftest duplex: janela compacta ausente")
+
+    home = apply_flutter_pane_width_text(_FLUTTER_PANE_WIDTH)
+    home = apply_flutter_pane_width_duplex_text(home)
+    if _DUPLEX_PANE_WIDTH_MARKER not in home or "340.0" not in home:
+        raise SystemExit("selftest duplex: painel 340 ausente")
+    compact_src = (
+        "                SingleChildScrollView(\n"
+        "                  controller: _leftPaneScrollController,\n"
+        "                  padding: const EdgeInsets.only(bottom: 64),\n"
+        "                  child: Column(\n"
+        "                    key: _childKey,\n"
+        "                    children: children,\n"
+        "                  ),\n"
+        "                ),\n"
+        "                Expanded(child: Container())\n"
+    )
+    compact = apply_flutter_compact_layout_duplex_text(compact_src)
+    if _DUPLEX_COMPACT_LAYOUT_MARKER not in compact:
+        raise SystemExit("selftest duplex: layout compacto ausente")
+    if "if (!isIncomingOnly) Expanded" not in compact:
+        raise SystemExit("selftest duplex: Expanded ainda engole o espaco")
+    if "bottom: 10" not in compact:
+        raise SystemExit("selftest duplex: padding inferior ainda 64")
+    if apply_flutter_compact_layout_duplex_text(compact) != compact:
+        raise SystemExit("selftest duplex: layout compacto nao e idempotente")
+    tip_src = (
+        "  buildTip(BuildContext context) {\n"
+        "    return Padding(\n"
+        "      padding:\n"
+        "          const EdgeInsets.only(left: 20.0, right: 16, top: 16.0, bottom: 5),\n"
+        "      child: Column(),\n"
+        "    );\n"
+        "  }\n"
+    )
+    tip = apply_flutter_tip_full_width_duplex_text(tip_src)
+    if _DUPLEX_TIP_WIDTH_MARKER not in tip:
+        raise SystemExit("selftest duplex: tip largura total ausente")
+
+    pwd = (
+        "  buildPasswordBoard2(BuildContext context, ServerModel model) {\n"
+        "    RxBool refreshHover = false.obs;\n"
+        "    RxBool editHover = false.obs;\n"
+        "    final showOneTime = true;\n"
+        "                      if (showOneTime)\n"
+        "                        AnimatedRotationWidget(\n"
+        "                          onPressed: () => bind.mainUpdateTemporaryPassword(),\n"
+        "                          child: Tooltip(\n"
+        "                            message: translate('Refresh Password'),\n"
+        "                            child: Obx(() => RotatedBox(\n"
+        "                                quarterTurns: 2,\n"
+        "                                child: Icon(\n"
+        "                                  Icons.refresh,\n"
+        "                                  color: refreshHover.value\n"
+        "                                      ? textColor\n"
+        "                                      : Color(0xFFDDDDDD),\n"
+        "                                  size: 22,\n"
+        "                                ))),\n"
+        "                          ),\n"
+        "                          onHover: (value) => refreshHover.value = value,\n"
+        "                        ).marginOnly(right: 8, top: 4),\n"
+        "                      if (!bind.isDisableSettings())\n"
+        "                        InkWell(child: Icon(Icons.edit)),\n"
+        "  }\n"
+    )
+    pwd2 = apply_flutter_copy_id_password_duplex_text(pwd)
+    if _DUPLEX_COPY_ALL_MARKER not in pwd2 or "Icons.copy_all" not in pwd2:
+        raise SystemExit("selftest duplex: copiar ID+senha ausente")
+    if apply_flutter_copy_id_password_duplex_text(pwd2) != pwd2:
+        raise SystemExit("selftest duplex: copiar ID+senha nao e idempotente")
+
+    quit_src = (
+        "    if (bind.isIncomingOnly()) {\n"
+        "      return Align(\n"
+        "        alignment: Alignment.centerRight,\n"
+        "        child: OutlinedButton(\n"
+        "          onPressed: () {\n"
+        "            SystemNavigator.pop(); // Close the application\n"
+        "            // https://github.com/flutter/flutter/issues/66631\n"
+        "            if (isWindows) {\n"
+        "              exit(0);\n"
+        "            }\n"
+        "          },\n"
+        "          child: Text(translate('Quit')),\n"
+        "        ),\n"
+        "      ).marginAll(14);\n"
+        "    }\n"
+    )
+    quit = apply_flutter_hide_quit_duplex_text(quit_src)
+    if _DUPLEX_HIDE_QUIT_MARKER not in quit or "SizedBox.shrink()" not in quit:
+        raise SystemExit("selftest duplex: Sair ainda visivel")
+    if apply_flutter_hide_quit_duplex_text(quit) != quit:
+        raise SystemExit("selftest duplex: hide Quit nao e idempotente")
+
+    menu = apply_flutter_id_menu_duplex_text(_FLUTTER_ID_POPUP_MENU)
+    if _DUPLEX_ID_MENU_MARKER not in menu or "Copiar ID" not in menu:
+        raise SystemExit("selftest duplex: menu ID minimo ausente")
+    if "DesktopTabPage.onAddSetting" in menu:
+        raise SystemExit("selftest duplex: menu ID ainda abre Configuracoes")
+    if apply_flutter_id_menu_duplex_text(menu) != menu:
+        raise SystemExit("selftest duplex: menu ID nao e idempotente")
+
+    settings = apply_flutter_settings_minimal_duplex_text(_FLUTTER_SETTINGS_TABKEYS)
+    if _DUPLEX_SETTINGS_MIN_MARKER not in settings:
+        raise SystemExit("selftest duplex: settings minimo ausente")
+    if "SettingsTabKey.general" in settings.split("tabKeys = [", 1)[-1].split("];", 1)[0]:
+        raise SystemExit("selftest duplex: settings ainda tem Geral")
+    if apply_flutter_settings_minimal_duplex_text(settings) != settings:
+        raise SystemExit("selftest duplex: settings minimo nao e idempotente")
+    configurar_identidade("cliente")
+
+
+_FLUTTER_POWERED_TEXT_CHILD = """      child: Opacity(
+          opacity: 0.5,
+          child: Text(
+            translate("powered_by_me"),
+            overflow: TextOverflow.clip,
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(fontSize: 9, decoration: TextDecoration.underline),
+          )),"""
+
+_FLUTTER_POWERED_LOGO_MARKER = "Duplex Suporte: logo DuplexSoft no rodape"
+
+
+def apply_flutter_powered_logo_image_text(text: str) -> str:
+    """Troca o texto «Desenvolvido por» pela logo D+DuplexSoft no rodape."""
+    if _FLUTTER_POWERED_LOGO_MARKER in text:
+        return text
+    if _FLUTTER_POWERED_TEXT_CHILD not in text:
+        raise SystemExit("flutter common.dart: child Text do loadPowered nao encontrado")
+    new_child = (
+        f"      // {_FLUTTER_POWERED_LOGO_MARKER}\n"
+        "      child: Opacity(\n"
+        "          opacity: 0.9,\n"
+        "          child: Image.asset(\n"
+        "            'assets/powered.png',\n"
+        "            height: 22,\n"
+        "            fit: BoxFit.contain,\n"
+        "            errorBuilder: (c, e, s) => Text(\n"
+        '              translate("powered_by_me"),\n'
+        "              overflow: TextOverflow.clip,\n"
+        "              style: Theme.of(context)\n"
+        "                  .textTheme\n"
+        "                  .bodySmall\n"
+        "                  ?.copyWith(fontSize: 9, decoration: TextDecoration.underline),\n"
+        "            ),\n"
+        "          )),"
+    )
+    return text.replace(_FLUTTER_POWERED_TEXT_CHILD, new_child, 1)
 
 
 _FLUTTER_UPDATE_CARD_OLD = """    if (!bind.isCustomClient() &&
@@ -2292,7 +2885,7 @@ def apply_flutter_remote_tab_title_text(text: str) -> str:
 def patch_flutter_deskremote_ui(
     src: Path, host: str = "", key: str = "", profile: str = "atendente"
 ) -> None:
-    """Logo, Recentes + Vinculados (atendente) ou token de instalacao (cliente)."""
+    """Logo + UI por profile (atendente/cliente/duplexsuporte)."""
     home = src / "flutter" / "lib" / "desktop" / "pages" / "desktop_home_page.dart"
     common = src / "flutter" / "lib" / "common.dart"
     tabs = src / "flutter" / "lib" / "models" / "peer_tab_model.dart"
@@ -2306,7 +2899,9 @@ def patch_flutter_deskremote_ui(
     core_main = src / "src" / "core_main.rs"
     if not common.is_file():
         return
-    copy_flutter_auth_overlay(src)
+    # Duplex Suporte: sem enroll/login DeskRemote (frota). UI QuickSupport vem no #1455.
+    if profile != "duplexsuporte":
+        copy_flutter_auth_overlay(src)
 
     def _apply(path: Path, fn, label: str) -> None:
         text = path.read_text(encoding="utf-8")
@@ -2318,11 +2913,20 @@ def patch_flutter_deskremote_ui(
             print(f"  flutter {label} (ja patchado)", flush=True)
 
     model_dart = src / "flutter" / "lib" / "models" / "model.dart"
+    is_host = profile in ("cliente", "duplexsuporte")
     _apply(common, apply_flutter_logo_size_text, "logo maior no painel")
+    if profile == "duplexsuporte":
+        _apply(common, apply_flutter_logo_size_duplex_text, "lockup DuplexSoft largo")
+        _apply(
+            common,
+            apply_flutter_incoming_window_size_duplex_text,
+            "janela incoming 380px",
+        )
     if profile == "cliente":
         _apply(common, apply_flutter_lock_password_text, "senha permanente so no painel")
+    # Rodape: texto «Desenvolvido por …» (logo completa fica no topo no duplex).
     _apply(common, apply_flutter_load_icon_hq_text, "ico nitido na barra de titulo")
-    if profile != "cliente":
+    if not is_host:
         _apply(common, apply_flutter_common_vinculo_import_text, "import busca vinculo")
         _apply(common, apply_flutter_connect_title_text, "name=/--title -> alias")
         _apply(common, apply_flutter_inapp_alias_text, "alias no Conectar do Flutter")
@@ -2338,12 +2942,43 @@ def patch_flutter_deskremote_ui(
             raise SystemExit("flutter home: titulo Seu Computador nao encontrado")
 
         _apply(home, _home, "Seu Computador abaixo da logo")
-        _apply(home, apply_flutter_logo_app_name_text, "DeskRemote abaixo da logo")
+        # Duplex Suporte: logo do topo ja e D+DuplexSoft — nao repetir nome abaixo.
+        if profile != "duplexsuporte":
+            _apply(
+                home,
+                apply_flutter_logo_app_name_text,
+                f"{PRODUCT_DISPLAY_NAME} abaixo da logo",
+            )
         _apply(home, apply_flutter_pane_width_text, "painel esquerdo 224px")
+        if profile == "duplexsuporte":
+            _apply(home, apply_flutter_pane_width_duplex_text, "painel incoming 340px")
+            _apply(home, apply_flutter_tip_full_width_duplex_text, "tip em largura total")
+            _apply(
+                home,
+                apply_flutter_copy_id_password_duplex_text,
+                "copiar ID + senha",
+            )
+            _apply(home, apply_flutter_hide_quit_duplex_text, "sem botao Sair")
+            _apply(home, apply_flutter_id_menu_duplex_text, "menu ID so copiar")
+            _apply(
+                home,
+                apply_flutter_compact_layout_duplex_text,
+                "layout compacto sem vao morto",
+            )
         _apply(home, apply_flutter_update_card_text, "banner de atualizacao")
-        if profile == "cliente":
-            _apply(home, apply_flutter_hide_password_edit_text, "sem editar senha permanente")
-    if profile != "cliente":
+        if profile in ("cliente", "duplexsuporte"):
+            _apply(
+                home,
+                apply_flutter_hide_password_edit_text,
+                "sem lapis de senha (QuickSupport)",
+            )
+    if profile == "duplexsuporte" and settings.is_file():
+        _apply(
+            settings,
+            apply_flutter_settings_minimal_duplex_text,
+            "settings so Sobre",
+        )
+    if not is_host:
         if tabs.is_file():
             _apply(tabs, apply_flutter_recent_tabs_text, "abas Recentes e Vinculados")
             _apply(tabs, apply_flutter_tab_names_text, "rotulo aba Vinculados")
@@ -2357,10 +2992,10 @@ def patch_flutter_deskremote_ui(
             _apply(card, apply_flutter_peer_card_text, "cartao pelo nome do vinculo")
     consts_dart = src / "flutter" / "lib" / "consts.dart"
     if tabbar.is_file():
-        _apply(tabbar, apply_flutter_tabbar_text, "titulo DeskRemote na barra")
+        _apply(tabbar, apply_flutter_tabbar_text, f"titulo {PRODUCT_DISPLAY_NAME} na barra")
         _apply(tabbar, apply_flutter_show_title_text, "exibe nome na barra")
         _apply(tabbar, apply_flutter_titlebar_icon_size_text, "ico 24px na barra")
-        if profile != "cliente":
+        if not is_host:
             _apply(tabbar, apply_flutter_session_tab_getter_text, "aba reativa ao vinculo")
     if consts_dart.is_file():
         _apply(consts_dart, apply_flutter_tabbar_height_text, "barra 36px para o ico")
@@ -2368,9 +3003,10 @@ def patch_flutter_deskremote_ui(
         _apply(main_tab, apply_flutter_main_show_title_text, "home com nome na barra")
         if profile == "cliente":
             _apply(main_tab, apply_flutter_enroll_gate_text, "token de instalacao na home")
-        else:
+        elif profile == "atendente":
             _apply(main_tab, apply_flutter_auth_gate_text, "login DeskRudder na home")
-    if profile != "cliente":
+        # duplexsuporte: home nativa incoming-only (sem enroll/auth); UI QS no #1455
+    if not is_host:
         if multi_win.is_file():
             _apply(multi_win, apply_flutter_session_window_title_text, "title na janela da sessao")
         if remote_tab.is_file():
@@ -2379,7 +3015,7 @@ def patch_flutter_deskremote_ui(
             _apply(model_dart, apply_flutter_peer_info_tab_text, "peer_info atualiza aba")
     if settings.is_file():
         _apply(settings, apply_flutter_about_text, "tela Sobre")
-    if profile != "cliente" and core_main.is_file():
+    if not is_host and core_main.is_file():
         _apply(core_main, apply_flutter_core_main_title_text, "core_main --title")
         _apply(core_main, apply_flutter_core_main_password_text, "core_main senha posicional")
         _apply(core_main, apply_flutter_core_main_cold_start_text, "core_main uni-link no frio")
@@ -2888,15 +3524,16 @@ def patch_sciter_window_icon(ui_rs: Path, png_128: Path) -> None:
 
 
 def patch_powered_by(lang_dir: Path) -> None:
-    """Troca RustDesk por DeskRudder na chave powered_by_me (rodape da UI)."""
+    """Troca RustDesk pelo credito POWERED_BY na chave powered_by_me (rodape)."""
     if not lang_dir.is_dir():
         return
+    company = POWERED_BY_DISPLAY_NAME
     replacements = 0
     for path in sorted(lang_dir.glob("*.rs")):
         text = path.read_text(encoding="utf-8")
 
-        def _repl(m: re.Match[str]) -> str:
-            return f'{m.group(1)}{m.group(2).replace("RustDesk", "DeskRudder")}{m.group(3)}'
+        def _repl(m: re.Match[str], _company: str = company) -> str:
+            return f'{m.group(1)}{m.group(2).replace("RustDesk", _company)}{m.group(3)}'
 
         text2, n = re.subn(
             r'(\("powered_by_me",\s*")([^"]*)("\))',
@@ -2985,16 +3622,17 @@ def patch_window_display_name(ui_rs: Path) -> None:
 def patch_config_rs(path: Path, host: str, key: str) -> None:
     text = path.read_text(encoding="utf-8")
     orig = text
+    app = EXE_APP_NAME
 
     text, n1 = re.subn(
         r'RwLock::new\("RustDesk"\.to_owned\(\)\)',
-        'RwLock::new("DeskRudder".to_owned())',
+        f'RwLock::new("{app}".to_owned())',
         text,
         count=1,
     )
     text, n1b = re.subn(
         r'Arc::new\(RwLock::new\("RustDesk"\.to_owned\(\)\)\)',
-        'Arc::new(RwLock::new("DeskRudder".to_owned()))',
+        f'Arc::new(RwLock::new("{app}".to_owned()))',
         text,
         count=1,
     )
@@ -3044,13 +3682,205 @@ def patch_cargo_bundle_name(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     text2, n = re.subn(
         r'(?m)^name = "RustDesk"',
-        'name = "DeskRudder"',
+        f'name = "{EXE_APP_NAME}"',
         text,
         count=1,
     )
     if n:
         path.write_text(text2, encoding="utf-8")
-        print("  Cargo.toml bundle name -> DeskRudder", flush=True)
+        print(f"  Cargo.toml bundle name -> {EXE_APP_NAME}", flush=True)
+
+
+def patch_disable_installation(config_rs: Path) -> None:
+    """Portable: sem cartao Instalar / sem servico permanente."""
+    text = config_rs.read_text(encoding="utf-8")
+    old = (
+        "pub fn is_disable_installation() -> bool {\n"
+        '    is_some_hard_opton("disable-installation")\n'
+        "}"
+    )
+    new = (
+        "pub fn is_disable_installation() -> bool {\n"
+        "    // Duplex Suporte: portable sem Instalar em Program Files.\n"
+        "    true\n"
+        "}"
+    )
+    if new in text:
+        print("  config.rs: is_disable_installation() ja true", flush=True)
+        return
+    if old not in text:
+        raise SystemExit(f"is_disable_installation() nao encontrado em {config_rs}")
+    config_rs.write_text(text.replace(old, new, 1), encoding="utf-8")
+    print("  config.rs: is_disable_installation() -> true (portable)", flush=True)
+
+
+def patch_uac_require_administrator(*manifest_paths: Path) -> None:
+    """UAC no portable packer (`res/manifest.xml`).
+
+    Nao patchar `runner.exe.manifest`: o linker do Flutter/MSVC ja gera
+    asInvoker e o merge com requireAdministrator no XML causa LNK1327/mt.exe.
+    Elevacao do exe interno Flutter: `patch_flutter_uac_cmake`.
+    """
+    trust = (
+        '  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">\n'
+        "    <security>\n"
+        "      <requestedPrivileges>\n"
+        '        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />\n'
+        "      </requestedPrivileges>\n"
+        "    </security>\n"
+        "  </trustInfo>\n"
+    )
+    for path in manifest_paths:
+        if not path.is_file():
+            continue
+        # Runner Flutter: deixar o CMakeLists cuidar do UAC (evita LNK1327).
+        if path.name == "runner.exe.manifest":
+            print(
+                f"  UAC: ignorando {path.name} (usar LINK_FLAGS no CMakeLists)",
+                flush=True,
+            )
+            continue
+        text = path.read_text(encoding="utf-8")
+        if "requireAdministrator" in text:
+            print(f"  UAC requireAdministrator ja em {path.name}", flush=True)
+            continue
+        if "</assembly>" not in text:
+            raise SystemExit(f"manifest sem </assembly>: {path}")
+        path.write_text(text.replace("</assembly>", trust + "</assembly>", 1), encoding="utf-8")
+        print(f"  UAC requireAdministrator -> {path.name}", flush=True)
+
+
+_FLUTTER_UAC_CMAKE_MARKER = "Duplex Suporte: UAC requireAdministrator via LINK_FLAGS"
+_FLUTTER_UAC_CMAKE_SNIPPET = (
+    f"\n# {_FLUTTER_UAC_CMAKE_MARKER}\n"
+    "set_target_properties(${BINARY_NAME} PROPERTIES LINK_FLAGS\n"
+    '  "/MANIFESTUAC:\\"level=\'requireAdministrator\' uiAccess=\'false\'\\" '
+    '/SUBSYSTEM:WINDOWS")\n'
+)
+
+
+def patch_flutter_uac_cmake(cmake_path: Path) -> None:
+    """Eleva o runner Flutter sem tocar no runner.exe.manifest (evita LNK1327)."""
+    if not cmake_path.is_file():
+        return
+    text = cmake_path.read_text(encoding="utf-8")
+    if _FLUTTER_UAC_CMAKE_MARKER in text:
+        print("  flutter CMakeLists: UAC LINK_FLAGS ja presente", flush=True)
+        return
+    if "add_executable(${BINARY_NAME}" not in text:
+        raise SystemExit(f"add_executable BINARY_NAME nao encontrado em {cmake_path}")
+    cmake_path.write_text(text.rstrip() + _FLUTTER_UAC_CMAKE_SNIPPET, encoding="utf-8")
+    print("  flutter CMakeLists: UAC requireAdministrator via LINK_FLAGS", flush=True)
+
+
+def _selftest_powered_logo_image() -> None:
+    sample = (
+        "Widget loadPowered(BuildContext context) {\n"
+        "  return MouseRegion(\n"
+        "    child: GestureDetector(\n"
+        + _FLUTTER_POWERED_TEXT_CHILD
+        + "\n    ),\n  );\n}\n"
+    )
+    out = apply_flutter_powered_logo_image_text(sample)
+    if _FLUTTER_POWERED_LOGO_MARKER not in out:
+        raise SystemExit("selftest: marcador logo DuplexSoft ausente")
+    if "assets/powered.png" not in out:
+        raise SystemExit("selftest: assets/powered.png ausente")
+    if 'translate("powered_by_me")' not in out:
+        raise SystemExit("selftest: fallback powered_by_me ausente")
+    if apply_flutter_powered_logo_image_text(out) != out:
+        raise SystemExit("selftest: logo DuplexSoft no rodape nao e idempotente")
+
+
+def _selftest_uac_patches() -> None:
+    """Garante que o packer recebe trustInfo e o runner.xml nao e alterado."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        res_man = root / "manifest.xml"
+        runner_man = root / "runner.exe.manifest"
+        cmake = root / "CMakeLists.txt"
+        res_man.write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" '
+            'manifestVersion="1.0">\n</assembly>\n',
+            encoding="utf-8",
+        )
+        runner_orig = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" '
+            'manifestVersion="1.0">\n'
+            "  <compatibility/>\n"
+            "</assembly>\n"
+        )
+        runner_man.write_text(runner_orig, encoding="utf-8")
+        cmake.write_text(
+            "cmake_minimum_required(VERSION 3.14)\n"
+            "add_executable(${BINARY_NAME} WIN32\n"
+            '  "main.cpp"\n'
+            '  "runner.exe.manifest"\n'
+            ")\n",
+            encoding="utf-8",
+        )
+        patch_uac_require_administrator(res_man, runner_man)
+        patch_flutter_uac_cmake(cmake)
+        if "requireAdministrator" not in res_man.read_text(encoding="utf-8"):
+            raise SystemExit("selftest UAC: res/manifest.xml sem requireAdministrator")
+        if runner_man.read_text(encoding="utf-8") != runner_orig:
+            raise SystemExit("selftest UAC: runner.exe.manifest nao deveria mudar")
+        cmake_body = cmake.read_text(encoding="utf-8")
+        if _FLUTTER_UAC_CMAKE_MARKER not in cmake_body:
+            raise SystemExit("selftest UAC: CMakeLists sem marcador LINK_FLAGS")
+        if "requireAdministrator" not in cmake_body:
+            raise SystemExit("selftest UAC: CMakeLists sem requireAdministrator")
+        patch_uac_require_administrator(res_man, runner_man)
+        patch_flutter_uac_cmake(cmake)
+        if cmake.read_text(encoding="utf-8") != cmake_body:
+            raise SystemExit("selftest UAC: CMakeLists nao e idempotente")
+
+
+def patch_appdata_duplex_suporte(config_rs: Path) -> None:
+    """AppData isolado: %APPDATA%\\DuplexSoft\\Duplex Suporte (nao DeskRudder)."""
+    text = config_rs.read_text(encoding="utf-8")
+    marker = "Duplex Suporte: AppData isolado"
+    if marker in text:
+        print("  config.rs: AppData Duplex Suporte ja isolado", flush=True)
+        return
+    old = (
+        '            #[cfg(not(target_os = "macos"))]\n'
+        '            let org = "".to_owned();\n'
+        '            #[cfg(target_os = "macos")]\n'
+        "            let org = ORG.read().unwrap().clone();\n"
+        "            // /var/root for root\n"
+        "            if let Some(project) =\n"
+        '                directories_next::ProjectDirs::from("", &org, &APP_NAME.read().unwrap())\n'
+    )
+    new = (
+        '            #[cfg(not(target_os = "macos"))]\n'
+        f'            let org = "{DUPLEX_SUPORTE_APPDATA_ORG}".to_owned(); '
+        f"// {marker}\n"
+        '            #[cfg(target_os = "macos")]\n'
+        "            let org = ORG.read().unwrap().clone();\n"
+        "            // /var/root for root\n"
+        "            if let Some(project) =\n"
+        "                directories_next::ProjectDirs::from(\n"
+        '                    "",\n'
+        "                    &org,\n"
+        f'                    "{DUPLEX_SUPORTE_APPDATA_APP}",\n'
+        "                )\n"
+    )
+    if old not in text:
+        raise SystemExit(
+            f"bloco ProjectDirs (org vazio) nao encontrado em {config_rs} "
+            "— upstream mudou Config::path?"
+        )
+    config_rs.write_text(text.replace(old, new, 1), encoding="utf-8")
+    print(
+        f"  config.rs: AppData -> %APPDATA%\\{DUPLEX_SUPORTE_APPDATA_ORG}\\"
+        f"{DUPLEX_SUPORTE_APPDATA_APP}",
+        flush=True,
+    )
 
 
 def patch_incoming_only(config_rs: Path) -> None:
@@ -4935,20 +5765,23 @@ def main() -> int:
     )
     ap.add_argument(
         "--profile",
-        choices=("cliente", "atendente", "posto", "controle"),
+        choices=("cliente", "atendente", "duplexsuporte", "posto", "controle"),
         default="cliente",
-        help="cliente=so-recebe (PC acessado); atendente=pode iniciar sessao",
+        help="cliente/atendente=DeskRemote; duplexsuporte=portable elevado",
     )
     ap.add_argument(
         "--ui",
         choices=("sciter", "flutter"),
         default="sciter",
-        help="sciter=v1 congelado 1.x.x; flutter=2.x.x (atendente ou cliente)",
+        help="sciter=v1 congelado 1.x.x; flutter=2.x.x",
     )
     args = ap.parse_args()
     _selftest_sciter_copy()
     _selftest_flutter_home_footer()
     _selftest_client_version_linhas()
+    _selftest_uac_patches()
+    _selftest_powered_logo_image()
+    _selftest_duplex_qs_ui()
     src = args.rustdesk_src.resolve()
     if not (src / ".git").exists() and not (src / "Cargo.toml").is_file():
         print(f"Nao parece um clone rustdesk: {src}", file=sys.stderr)
@@ -4958,12 +5791,27 @@ def main() -> int:
     if args.profile in PROFILE_LEGADO:
         print(f"AVISO: --profile {args.profile} e legado; use --profile {profile}", flush=True)
     ui: str = args.ui
+    if profile == "duplexsuporte" and ui != "flutter":
+        print("duplexsuporte exige --ui flutter", file=sys.stderr)
+        return 1
+    configurar_identidade(profile)
     configurar_canal_update(profile, ui)
 
     host, key = load_server(args.config.resolve())
     brand = args.branding.resolve()
+    # Duplex Suporte: pasta propria (nao misturar arte DeskRemote).
+    duplex_brand = (here / "branding-duplex-suporte").resolve()
+    if (
+        profile == "duplexsuporte"
+        and brand == (here / "branding").resolve()
+        and duplex_brand.is_dir()
+    ):
+        brand = duplex_brand
+        print(f"   branding auto -> {brand}", flush=True)
     if args.client_version:
         version_file = args.client_version
+    elif ui == "flutter" and profile == "duplexsuporte":
+        version_file = here / "CLIENT_VERSION_FLUTTER_DUPLEX_SUPORTE"
     elif ui == "flutter" and profile == "cliente":
         version_file = here / "CLIENT_VERSION_FLUTTER_CLIENTE"
     elif ui == "flutter":
@@ -4971,7 +5819,7 @@ def main() -> int:
     else:
         version_file = here / "CLIENT_VERSION"
     client_version = load_client_version(version_file.resolve(), ui)
-    print(f">> Branding DeskRudder em {src}")
+    print(f">> Branding {PRODUCT_DISPLAY_NAME} em {src}")
     print(f"   profile={profile}")
     print(f"   ui={ui}")
     print(f"   host={host}")
@@ -5013,18 +5861,31 @@ def main() -> int:
         print(f"Falta {cfg_rs} (submodule hbb_common?).", file=sys.stderr)
         return 1
     cfg_host, cfg_key = (host, key)
-    if ui == "flutter":
+    # DeskRemote Flutter (cliente/atendente): placeholder; puxa hbbs da instancia.
+    # Duplex Suporte: embute o hbbs do server.config.json (piloto).
+    if ui == "flutter" and profile != "duplexsuporte":
         cfg_host, cfg_key = HOST_FLUTTER_CLIENTE_PENDENTE, KEY_FLUTTER_CLIENTE_PENDENTE
     patch_config_rs(cfg_rs, cfg_host, cfg_key)
-    if profile == "cliente":
+    if profile in ("cliente", "duplexsuporte"):
         patch_incoming_only(cfg_rs)
     elif profile == "atendente":
         patch_outgoing_only(cfg_rs)
+    if profile == "duplexsuporte":
+        patch_disable_installation(cfg_rs)
+        patch_appdata_duplex_suporte(cfg_rs)
+        # Packer (exe que o usuario abre) + CMake do runner (evita LNK1327/mt.exe).
+        patch_uac_require_administrator(
+            src / "res" / "manifest.xml",
+            src / "flutter" / "windows" / "runner" / "runner.exe.manifest",
+        )
+        patch_flutter_uac_cmake(
+            src / "flutter" / "windows" / "runner" / "CMakeLists.txt"
+        )
     index_tis = src / "src" / "ui" / "index.tis"
     install_tis = src / "src" / "ui" / "install.tis"
     windows_rs = src / "src" / "platform" / "windows.rs"
     ui_rs = src / "src" / "ui.rs"
-    if profile == "cliente":
+    if profile in ("cliente", "duplexsuporte"):
         patch_host_only_ui(index_tis, brand)
     patch_shortcut_display_name(windows_rs)
     patch_uninstall_completo(windows_rs)
@@ -5056,10 +5917,60 @@ def main() -> int:
 
     # Sanity: chave, host e servidor de produto presentes
     body = cfg_rs.read_text(encoding="utf-8")
-    if "DeskRudder" not in body:
-        print("Verificacao falhou apos patch.", file=sys.stderr)
+    if EXE_APP_NAME not in body:
+        print(f"Verificacao falhou: APP_NAME {EXE_APP_NAME} ausente.", file=sys.stderr)
         return 1
-    if ui == "flutter":
+    if profile == "duplexsuporte":
+        # Flutter + hbbs embutido (piloto) — nao usa placeholder deskremote.invalid.
+        if host not in body or key not in body:
+            print("Verificacao falhou: duplexsuporte sem hbbs embutido.", file=sys.stderr)
+            return 1
+        if f'RwLock::new("{host}".to_owned())' not in body:
+            print("Verificacao falhou: PROD_RENDEZVOUS_SERVER sem host (duplexsuporte).", file=sys.stderr)
+            return 1
+        if HOST_FLUTTER_CLIENTE_PENDENTE in body:
+            print("Verificacao falhou: duplexsuporte nao deve usar placeholder.", file=sys.stderr)
+            return 1
+        if "Duplex Suporte: portable sem Instalar" not in body:
+            print("Verificacao falhou: is_disable_installation nao patchado.", file=sys.stderr)
+            return 1
+        if "Duplex Suporte: AppData isolado" not in body:
+            print("Verificacao falhou: AppData Duplex Suporte nao isolado.", file=sys.stderr)
+            return 1
+        if "DeskRudder" in body and EXE_APP_NAME != "DeskRudder":
+            # APP_NAME nao deve continuar DeskRudder neste profile.
+            if 'RwLock::new("DeskRudder"' in body or 'RwLock::new("DeskRudder"' in body:
+                print("Verificacao falhou: APP_NAME ainda DeskRudder no duplexsuporte.", file=sys.stderr)
+                return 1
+        res_man = src / "res" / "manifest.xml"
+        cmake_uac = src / "flutter" / "windows" / "runner" / "CMakeLists.txt"
+        runner_man = src / "flutter" / "windows" / "runner" / "runner.exe.manifest"
+        if not res_man.is_file() or "requireAdministrator" not in res_man.read_text(
+            encoding="utf-8"
+        ):
+            print(
+                "Verificacao falhou: UAC requireAdministrator ausente em res/manifest.xml.",
+                file=sys.stderr,
+            )
+            return 1
+        if not cmake_uac.is_file() or _FLUTTER_UAC_CMAKE_MARKER not in cmake_uac.read_text(
+            encoding="utf-8"
+        ):
+            print(
+                "Verificacao falhou: UAC LINK_FLAGS ausente no CMakeLists do runner.",
+                file=sys.stderr,
+            )
+            return 1
+        if runner_man.is_file() and "requireAdministrator" in runner_man.read_text(
+            encoding="utf-8"
+        ):
+            print(
+                "Verificacao falhou: runner.exe.manifest nao deve ter trustInfo "
+                "(causa LNK1327 no mt.exe).",
+                file=sys.stderr,
+            )
+            return 1
+    elif ui == "flutter":
         if HOST_FLUTTER_CLIENTE_PENDENTE not in body or KEY_FLUTTER_CLIENTE_PENDENTE not in body:
             print("Verificacao falhou: Flutter sem placeholder de servidor.", file=sys.stderr)
             return 1
@@ -5073,12 +5984,12 @@ def main() -> int:
         if f'RwLock::new("{host}".to_owned())' not in body:
             print("Verificacao falhou: PROD_RENDEZVOUS_SERVER sem host.", file=sys.stderr)
             return 1
-    if profile == "cliente":
+    if profile in ("cliente", "duplexsuporte"):
         if "DeskRemote: build so para ser acessado" not in body:
             print("Verificacao falhou: is_incoming_only nao patchado.", file=sys.stderr)
             return 1
         if "DeskRemote: build so para controlar" in body:
-            print("Verificacao falhou: profile cliente nao deve forcar outgoing_only.", file=sys.stderr)
+            print("Verificacao falhou: profile host nao deve forcar outgoing_only.", file=sys.stderr)
             return 1
     elif profile == "atendente":
         if "DeskRemote: build so para controlar" not in body:
@@ -5149,12 +6060,12 @@ def main() -> int:
         return 1
 
     index_body = index_tis.read_text(encoding="utf-8")
-    if profile == "cliente":
+    if profile in ("cliente", "duplexsuporte"):
         if (
             f">{PRODUCT_DISPLAY_NAME}</div>" not in index_body
             or "deskrudder_host_logo" not in index_body
         ):
-            print("Verificacao falhou: UI host-only sem logo/DeskRemote.", file=sys.stderr)
+            print("Verificacao falhou: UI host-only sem logo/produto.", file=sys.stderr)
             return 1
         if "data:image/png;base64," not in index_body:
             print("Verificacao falhou: logo host sem data URI.", file=sys.stderr)
@@ -5177,8 +6088,9 @@ def main() -> int:
     if "set_titlebar_dark" not in index_body:
         print("Verificacao falhou: titlebar dark nao ligado na UI.", file=sys.stderr)
         return 1
-    if "deskrudder.com.br" not in index_body:
-        print("Verificacao falhou: website DeskRudder ausente.", file=sys.stderr)
+    site_host = WEBSITE_URL.rstrip("/").split("//", 1)[-1]
+    if site_host not in index_body:
+        print(f"Verificacao falhou: website {site_host} ausente.", file=sys.stderr)
         return 1
     if sciter_html(COPY_BANNER_TITULO) not in index_body:
         print("Verificacao falhou: banner de atualização ausente.", file=sys.stderr)
@@ -5312,10 +6224,51 @@ def main() -> int:
         if "mainGetVersion()" not in home_body:
             print("Verificacao falhou: versao Flutter ausente no rodape.", file=sys.stderr)
             return 1
-        if "DeskRemote: nome do app abaixo da logo" not in home_body:
+        if profile != "duplexsuporte" and "DeskRemote: nome do app abaixo da logo" not in home_body:
             print("Verificacao falhou: nome DeskRemote ausente abaixo da logo.", file=sys.stderr)
             return 1
-        if "DeskRemote: logo 160 + nome" not in home_body:
+        if profile == "duplexsuporte":
+            if _DUPLEX_PANE_WIDTH_MARKER not in home_body:
+                print("Verificacao falhou: painel Duplex Suporte ainda estreito.", file=sys.stderr)
+                return 1
+            if _DUPLEX_TIP_WIDTH_MARKER not in home_body:
+                print("Verificacao falhou: tip Duplex Suporte sem largura total.", file=sys.stderr)
+                return 1
+            if _DUPLEX_COPY_ALL_MARKER not in home_body or "Icons.copy_all" not in home_body:
+                print("Verificacao falhou: botao copiar ID+senha ausente.", file=sys.stderr)
+                return 1
+            if _DUPLEX_HIDE_QUIT_MARKER not in home_body:
+                print("Verificacao falhou: botao Sair ainda presente no Duplex Suporte.", file=sys.stderr)
+                return 1
+            if _DUPLEX_COMPACT_LAYOUT_MARKER not in home_body:
+                print("Verificacao falhou: layout compacto Duplex ausente.", file=sys.stderr)
+                return 1
+            if _DUPLEX_ID_MENU_MARKER not in home_body:
+                print("Verificacao falhou: menu ID do Duplex ainda abre Configuracoes.", file=sys.stderr)
+                return 1
+            if "DesktopTabPage.onAddSetting" in home_body:
+                print("Verificacao falhou: ⋮ do ID ainda chama onAddSetting.", file=sys.stderr)
+                return 1
+            if home_body.find("OnlineStatusWidget(") > home_body.find(
+                _FLUTTER_INCOMING_STATUS_MARKER
+            ):
+                print(
+                    "Verificacao falhou: Desenvolvido por deve ficar abaixo do Pronto.",
+                    file=sys.stderr,
+                )
+                return 1
+            settings_qs_path = (
+                src / "flutter" / "lib" / "desktop" / "pages" / "desktop_setting_page.dart"
+            )
+            if settings_qs_path.is_file():
+                settings_qs = settings_qs_path.read_text(encoding="utf-8")
+                if _DUPLEX_SETTINGS_MIN_MARKER not in settings_qs:
+                    print(
+                        "Verificacao falhou: settings Duplex nao restrito ao Sobre.",
+                        file=sys.stderr,
+                    )
+                    return 1
+        elif "DeskRemote: logo 160 + nome" not in home_body:
             print("Verificacao falhou: painel esquerdo Flutter ainda 200px.", file=sys.stderr)
             return 1
         if _FLUTTER_HOME_POWERED_TOP in home_body:
@@ -5341,9 +6294,10 @@ def main() -> int:
             return 1
     if flutter_common.is_file():
         common_dart = flutter_common.read_text(encoding="utf-8")
-        if WEBSITE_URL.rstrip("/") not in common_dart:
+        powered_url = POWERED_BY_URL.rstrip("/")
+        if powered_url not in common_dart:
             print(
-                "Verificacao falhou: loadPowered Flutter sem deskrudder.com.br.",
+                f"Verificacao falhou: loadPowered Flutter sem {powered_url}.",
                 file=sys.stderr,
             )
             return 1
@@ -5353,16 +6307,30 @@ def main() -> int:
         if "FilterQuality.high" not in common_dart:
             print("Verificacao falhou: logo Flutter sem FilterQuality.high.", file=sys.stderr)
             return 1
-        if "cacheWidth: 320" not in common_dart:
-            print("Verificacao falhou: logo Flutter sem cacheWidth 320.", file=sys.stderr)
-            return 1
-        if "maxHeight: 160" not in common_dart:
-            print("Verificacao falhou: logo Flutter ainda pequena no painel.", file=sys.stderr)
-            return 1
+        if profile == "duplexsuporte":
+            if _DUPLEX_LOGO_SIZE_MARKER not in common_dart:
+                print("Verificacao falhou: lockup DuplexSoft sem tamanho largo.", file=sys.stderr)
+                return 1
+            if "cacheWidth: 640" not in common_dart:
+                print("Verificacao falhou: lockup DuplexSoft sem cacheWidth 640.", file=sys.stderr)
+                return 1
+            if "maxHeight: 64" not in common_dart:
+                print("Verificacao falhou: lockup DuplexSoft ainda pequeno no topo.", file=sys.stderr)
+                return 1
+            if "Duplex Suporte: janela incoming compacta" not in common_dart:
+                print("Verificacao falhou: janela incoming Duplex nao compacta.", file=sys.stderr)
+                return 1
+        else:
+            if "cacheWidth: 320" not in common_dart:
+                print("Verificacao falhou: logo Flutter sem cacheWidth 320.", file=sys.stderr)
+                return 1
+            if "maxHeight: 160" not in common_dart:
+                print("Verificacao falhou: logo Flutter ainda pequena no painel.", file=sys.stderr)
+                return 1
         if "DeskRemote: ico com borda branca nítida na barra de título" not in common_dart:
             print("Verificacao falhou: loadIcon da barra sem nitidez.", file=sys.stderr)
             return 1
-        if profile != "cliente":
+        if profile == "atendente":
             if "deskremote/sessao.dart" not in common_dart:
                 print("Verificacao falhou: common.dart sem import da busca de vinculo.", file=sys.stderr)
                 return 1
@@ -5393,7 +6361,7 @@ def main() -> int:
             print("Verificacao falhou: flutter/assets/icon.svg RustDesk ainda presente.", file=sys.stderr)
             return 1
     flutter_tabs = src / "flutter" / "lib" / "models" / "peer_tab_model.dart"
-    if profile != "cliente" and flutter_tabs.is_file():
+    if profile == "atendente" and flutter_tabs.is_file():
         tabs_body = flutter_tabs.read_text(encoding="utf-8")
         if "DeskRemote: Recentes e Vinculados" not in tabs_body:
             print("Verificacao falhou: Flutter ainda nao mostra Recentes+Vinculados.", file=sys.stderr)
@@ -5402,7 +6370,7 @@ def main() -> int:
             print("Verificacao falhou: rotulo Vinculados ausente nas abas.", file=sys.stderr)
             return 1
     flutter_peer_tab = src / "flutter" / "lib" / "common" / "widgets" / "peer_tab_page.dart"
-    if profile != "cliente" and flutter_peer_tab.is_file():
+    if profile == "atendente" and flutter_peer_tab.is_file():
         peer_tab_body = flutter_peer_tab.read_text(encoding="utf-8")
         if "DeskRemoteVinculadosView" not in peer_tab_body:
             print("Verificacao falhou: aba Vinculados nao substitui Favoritos.", file=sys.stderr)
@@ -5411,13 +6379,13 @@ def main() -> int:
             print("Verificacao falhou: busca do RustDesk ainda aparece em Vinculados.", file=sys.stderr)
             return 1
     flutter_peers = src / "flutter" / "lib" / "common" / "widgets" / "peers_view.dart"
-    if profile != "cliente" and flutter_peers.is_file():
+    if profile == "atendente" and flutter_peers.is_file():
         peers_body = flutter_peers.read_text(encoding="utf-8")
         if "DeskRemote: 10 ultimas sessoes recentes" not in peers_body:
             print("Verificacao falhou: limite de 10 sessoes Flutter ausente.", file=sys.stderr)
             return 1
     flutter_card = src / "flutter" / "lib" / "common" / "widgets" / "peer_card.dart"
-    if profile != "cliente" and flutter_card.is_file():
+    if profile == "atendente" and flutter_card.is_file():
         card_body = flutter_card.read_text(encoding="utf-8")
         if "DeskRemote: nome do vinculo" not in card_body:
             print("Verificacao falhou: cartao Flutter ainda mostra ID.", file=sys.stderr)
@@ -5440,7 +6408,7 @@ def main() -> int:
         if "DeskRemote: ico 24px + nome na barra" not in consts_body:
             print("Verificacao falhou: altura da barra Flutter ainda 28px.", file=sys.stderr)
             return 1
-        if profile != "cliente" and "DeskRemote: aba reage a alias" not in tabbar_body:
+        if profile == "atendente" and "DeskRemote: aba reage a alias" not in tabbar_body:
             print("Verificacao falhou: tablabelGetter Flutter nao reage ao vinculo.", file=sys.stderr)
             return 1
     flutter_main_tab = src / "flutter" / "lib" / "desktop" / "pages" / "desktop_tab_page.dart"
@@ -5449,7 +6417,32 @@ def main() -> int:
         if "showTitle: true" not in main_tab_body:
             print("Verificacao falhou: home Flutter sem nome na barra.", file=sys.stderr)
             return 1
-        if profile == "cliente":
+        if profile == "duplexsuporte":
+            if "DeskRemote: cliente so abre depois do token de instalacao" in main_tab_body:
+                print("Verificacao falhou: duplexsuporte nao deve ter enroll gate.", file=sys.stderr)
+                return 1
+            if "DeskRemote: Recentes/Conectar exigem login DeskRudder" in main_tab_body:
+                print("Verificacao falhou: duplexsuporte nao deve ter auth gate.", file=sys.stderr)
+                return 1
+            home_qs = src / "flutter" / "lib" / "desktop" / "pages" / "desktop_home_page.dart"
+            if home_qs.is_file():
+                home_qs_body = home_qs.read_text(encoding="utf-8")
+                if "DeskRemote: senha permanente so no painel" not in home_qs_body:
+                    print(
+                        "Verificacao falhou: duplexsuporte ainda mostra lapis de senha.",
+                        file=sys.stderr,
+                    )
+                    return 1
+            # Logo D+DuplexSoft no topo (assets/logo.png); rodape fica texto+versao.
+            logo_asset = src / "flutter" / "assets" / "logo.png"
+            if not logo_asset.is_file():
+                print(
+                    "Verificacao falhou: flutter/assets/logo.png ausente "
+                    "(branding-duplex-suporte).",
+                    file=sys.stderr,
+                )
+                return 1
+        elif profile == "cliente":
             if "DeskRemote: cliente so abre depois do token de instalacao" not in main_tab_body:
                 print("Verificacao falhou: token de instalacao ausente na home Flutter.", file=sys.stderr)
                 return 1
@@ -5522,19 +6515,19 @@ def main() -> int:
                     print("Verificacao falhou: overlay sem caminho da identidade (#1406).", file=sys.stderr)
                     return 1
     flutter_multi = src / "flutter" / "lib" / "utils" / "multi_window_manager.dart"
-    if profile != "cliente" and flutter_multi.is_file():
+    if profile == "atendente" and flutter_multi.is_file():
         multi_body = flutter_multi.read_text(encoding="utf-8")
         if "DeskRemote: title na janela da sessao" not in multi_body:
             print("Verificacao falhou: newSession sem title do vinculo.", file=sys.stderr)
             return 1
     flutter_remote = src / "flutter" / "lib" / "desktop" / "pages" / "remote_tab_page.dart"
-    if profile != "cliente" and flutter_remote.is_file():
+    if profile == "atendente" and flutter_remote.is_file():
         remote_body = flutter_remote.read_text(encoding="utf-8")
         if "DeskRemote: titulo do vinculo na aba" not in remote_body:
             print("Verificacao falhou: aba remota sem titulo do vinculo.", file=sys.stderr)
             return 1
     flutter_model = src / "flutter" / "lib" / "models" / "model.dart"
-    if profile != "cliente" and flutter_model.is_file():
+    if profile == "atendente" and flutter_model.is_file():
         model_body = flutter_model.read_text(encoding="utf-8")
         if "DeskRemote: atualiza a aba quando chega usuario/host" not in model_body:
             print("Verificacao falhou: peer_info Flutter nao atualiza a aba.", file=sys.stderr)
@@ -5544,11 +6537,17 @@ def main() -> int:
     )
     if flutter_settings.is_file():
         settings_body = flutter_settings.read_text(encoding="utf-8")
-        if "Sobre o DeskRemote" not in settings_body:
-            print("Verificacao falhou: Sobre o DeskRemote ausente.", file=sys.stderr)
+        if f"Sobre o {PRODUCT_DISPLAY_NAME}" not in settings_body:
+            print(
+                f"Verificacao falhou: Sobre o {PRODUCT_DISPLAY_NAME} ausente.",
+                file=sys.stderr,
+            )
             return 1
-        if "Desenvolvido pela DeskRudder" not in settings_body:
-            print("Verificacao falhou: desenvolvido pela DeskRudder ausente no Sobre.", file=sys.stderr)
+        if f"Desenvolvido pela {COMPANY_DISPLAY_NAME}" not in settings_body:
+            print(
+                f"Verificacao falhou: desenvolvido pela {COMPANY_DISPLAY_NAME} ausente no Sobre.",
+                file=sys.stderr,
+            )
             return 1
         if "privacy.html" in settings_body:
             print("Verificacao falhou: Sobre ainda linka privacidade do RustDesk.", file=sys.stderr)
@@ -5557,7 +6556,10 @@ def main() -> int:
             print("Verificacao falhou: copyright Purslane ainda no Sobre.", file=sys.stderr)
             return 1
         if WEBSITE_URL.rstrip("/") not in settings_body:
-            print("Verificacao falhou: website do Sobre sem deskrudder.com.br.", file=sys.stderr)
+            print(
+                f"Verificacao falhou: website do Sobre sem {WEBSITE_URL.rstrip('/')}.",
+                file=sys.stderr,
+            )
             return 1
         if "DeskRemote: host Duplex na Rede" in settings_body:
             print("Verificacao falhou: Flutter ainda mostra o host da Duplex em Rede.", file=sys.stderr)
@@ -5566,11 +6568,14 @@ def main() -> int:
     if flutter_rc.is_file():
         rc_body = flutter_rc.read_text(encoding="utf-8")
         if COPYRIGHT_LINE not in rc_body or "Purslane" in rc_body:
-            print("Verificacao falhou: Runner.rc sem copyright DeskRudder.", file=sys.stderr)
+            print(
+                f"Verificacao falhou: Runner.rc sem copyright {COMPANY_DISPLAY_NAME}.",
+                file=sys.stderr,
+            )
             return 1
     core_main_body_path = src / "src" / "core_main.rs"
     if (
-        profile != "cliente"
+        profile == "atendente"
         and core_main_body_path.is_file()
         and (src / "flutter" / "lib" / "common.dart").is_file()
     ):

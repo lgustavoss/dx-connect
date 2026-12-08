@@ -34,6 +34,15 @@ async function baixar(faturaId: number, anexo: Faturamento.Anexo) {
   URL.revokeObjectURL(url)
 }
 
+async function copiarTexto(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function FaturaDocumentos({
   fatura,
   podeEditar,
@@ -51,11 +60,35 @@ export function FaturaDocumentos({
   const [nfseNumero, setNfseNumero] = useState(fatura.nfse_numero ?? '')
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState<TipoAnexo | null>(null)
+  const [gerando, setGerando] = useState(false)
   const inputs = useRef<Partial<Record<TipoAnexo, HTMLInputElement | null>>>({})
 
   const aprovada = fatura.status === 'aprovada'
   const edita = podeEditar && aprovada
   const temBoleto = Boolean(anexoDoTipo(fatura, 'boleto'))
+  const titulo = fatura.titulo
+  const boletoGerado = Boolean(titulo?.boleto_gerado)
+  const linhaTitulo = titulo?.boleto_linha_digitavel || fatura.boleto_linha_digitavel || ''
+  const pixTitulo = titulo?.boleto_pix_copia_cola || ''
+
+  async function gerarBoleto() {
+    if (!titulo?.id) {
+      toast.showWarning('Esta fatura ainda não tem título a receber.')
+      return
+    }
+    setGerando(true)
+    try {
+      const atualTitulo = await faturamento.gerarBoleto(titulo.id)
+      const atualizada = await faturamento.obterFatura(fatura.id)
+      onChanged(atualizada)
+      setLinha(atualTitulo.boleto_linha_digitavel || atualizada.boleto_linha_digitavel || '')
+      toast.showSuccess('Boleto gerado e PDF anexado à fatura.')
+    } catch (err) {
+      toast.showWarning(mensagemFalhaParaToast(err, 'Não foi possível gerar o boleto.'))
+    } finally {
+      setGerando(false)
+    }
+  }
 
   async function salvarDados() {
     setSaving(true)
@@ -144,9 +177,57 @@ export function FaturaDocumentos({
 
       {aprovada && !temBoleto ? (
         <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
-          Boleto não anexado: a baixa do título a receber fica bloqueada até anexar o PDF. A exceção existe só para
-          quem tem a permissão de aprovação, com motivo registrado na auditoria.
+          Boleto não anexado: a baixa do título a receber fica bloqueada até anexar o PDF. Use «Gerar boleto» ou
+          envie o PDF manualmente. A exceção na baixa existe só para quem tem permissão de aprovação, com motivo na
+          auditoria.
         </p>
+      ) : null}
+
+      {aprovada && titulo?.id && edita ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+              {boletoGerado ? `Boleto ${titulo.boleto_status || 'emitido'}` : 'Gerar no Boleto Cloud'}
+            </p>
+            <p className="text-xs text-slate-500">
+              {boletoGerado
+                ? 'Linha digitável e PDF ficam gravados no título e na fatura.'
+                : 'Emite o boleto no provedor, grava a linha digitável e anexa o PDF.'}
+            </p>
+            {titulo.boleto_status === 'erro' && titulo.boleto_ultimo_erro ? (
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{titulo.boleto_ultimo_erro}</p>
+            ) : null}
+          </div>
+          {!boletoGerado ? (
+            <Button onClick={() => void gerarBoleto()} disabled={gerando} loading={gerando}>
+              {titulo.boleto_status === 'erro' ? 'Tentar de novo' : 'Gerar boleto'}
+            </Button>
+          ) : null}
+          {linhaTitulo ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                void copiarTexto(linhaTitulo).then((ok) => {
+                  toast.showSuccess(ok ? 'Linha digitável copiada.' : 'Não foi possível copiar.')
+                })
+              }}
+            >
+              Copiar linha
+            </Button>
+          ) : null}
+          {pixTitulo ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                void copiarTexto(pixTitulo).then((ok) => {
+                  toast.showSuccess(ok ? 'Pix copia e cola copiado.' : 'Não foi possível copiar.')
+                })
+              }}
+            >
+              Copiar Pix
+            </Button>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -155,7 +236,7 @@ export function FaturaDocumentos({
           value={linha}
           onChange={(e) => setLinha(e.target.value)}
           disabled={!edita}
-          hint="Números do boleto (44 a 48 dígitos)"
+          hint="Números do boleto (44 a 48 dígitos) — preenchido ao gerar"
         />
         <Input
           label="Nosso número"

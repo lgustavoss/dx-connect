@@ -1,19 +1,19 @@
 # Necessário para `Form()` / `UploadFile` (envio de mídia WhatsApp, etc.).
-python-multipart==0.0.33
-fastapi==0.162.4
+python-multipart==0.0.34
+fastapi==0.165.0
 starlette==1.10.0
-uvicorn[standard]==0.54.0
-gunicorn==27.0.0
+uvicorn[standard]==0.55.0
+gunicorn==27.0.1
 # 2.1 trata postgresql:// como psycopg 3; produção já rodava 2.0.54 (engine ainda força psycopg2).
-sqlalchemy==2.1.8
+sqlalchemy==2.1.9
 psycopg2-binary==2.9.13
 alembic==1.20.1
-pydantic[email]==2.14.3
-pydantic-settings==2.16.2
+pydantic[email]==2.14.4
+pydantic-settings==2.16.3
 PyJWT[crypto]==2.15.1
 cryptography>=50.0.2
 bcrypt>=5.0.0,<6
-svix>=2.10.0
+svix>=2.11.2
 pywebpush==2.5.0
 weasyprint==70.0
 openpyxl==3.1.5

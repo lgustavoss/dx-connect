@@ -5,6 +5,27 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 
 ## [Unreleased]
 
+### DeskRudder
+
+#### Correções
+
+- Textos do painel, portal e erros da API padronizados em **português do Brasil** (contato, arquivo, salvar, equipe, celular, atual…), sem português de Portugal
+- App no celular: ao acompanhar o WhatsApp de outro atendente, dá para mandar **comentário interno** (a equipe vê; o cliente não) (#S202611-0006)
+- App no celular: **áudio e vídeo** do WhatsApp voltam a tocar na conversa (#S202611-0007)
+
+#### Melhorias
+
+- Faturamento: botão **Gerar boleto** no A receber e nos documentos da fatura — emite no Boleto Cloud, grava linha digitável/Pix e anexa o PDF; dá para **copiar** a linha e baixar a 2ª via. Cancelar o título tenta baixar o boleto no provedor (#365)
+- Login do painel: a conexão com o servidor usa o endereço DeskRudder da empresa (painel e API no mesmo domínio do produto).
+
+### SaaS Control Plane
+
+#### Interno
+
+- Cobrança: ao vincular o cliente a um pool, a **API Key** é espelhada na instância (ou a instância puxa com o token de ingest) para emitir boletos (#365, #1392)
+- Cobrança: no painel Ops dá para cadastrar **vários pools** Boleto Cloud (API Key cifrada), **vincular clientes** com vigência e **testar a conexão**; na instância, o financeiro cadastra as **contas bancárias** (token cifrado). Trocar de pool só muda boletos novos — os antigos ficam na conta de origem (#1392)
+- Deploy: o build e o webhook da API recusam endereço fora do domínio DeskRudder; no painel de cada conta a API segue `api-{conta}.deskrudder.com.br`
+
 ## [26.11.005] - 2026-11-17
 
 ### DeskRudder
