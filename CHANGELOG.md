@@ -5,6 +5,8 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 
 ## [Unreleased]
 
+## [26.12.001] - 2026-12-08
+
 ### DeskRudder
 
 #### Correções
@@ -20,7 +22,7 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 
 ### SaaS Control Plane
 
-#### Interno
+#### Interno / Infra
 
 - Cobrança: ao vincular o cliente a um pool, a **API Key** é espelhada na instância (ou a instância puxa com o token de ingest) para emitir boletos (#365, #1392)
 - Cobrança: no painel Ops dá para cadastrar **vários pools** Boleto Cloud (API Key cifrada), **vincular clientes** com vigência e **testar a conexão**; na instância, o financeiro cadastra as **contas bancárias** (token cifrado). Trocar de pool só muda boletos novos — os antigos ficam na conta de origem (#1392)
