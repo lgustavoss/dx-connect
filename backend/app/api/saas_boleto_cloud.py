@@ -24,7 +24,9 @@ from app.schemas.saas_boleto_cloud import (
 from app.services import saas_boleto_cloud as svc
 from app.services import saas_solicitacao_ingest as ingest
 
-router = APIRouter(prefix="/saas/boleto-cloud", tags=["saas-boleto-cloud"])
+# Prefixo /saas/cobranca: o path antigo /saas/boleto-cloud é bloqueado no navegador
+# pelo WAF/Cloudflare (Failed to fetch), enquanto /saas/clientes e afins respondem.
+router = APIRouter(prefix="/saas/cobranca", tags=["saas-cobranca"])
 
 
 def _token_from_headers(authorization: str | None, x_token: str | None) -> str:

@@ -17,7 +17,7 @@ def test_boleto_cloud_404_sem_control_plane(client, auth_headers, monkeypatch):
     from app.config import settings
 
     monkeypatch.setattr(settings, "SAAS_CONTROL_PLANE", False)
-    r = client.get("/v1/saas/boleto-cloud/pools", headers=auth_headers["ops"])
+    r = client.get("/v1/saas/cobranca/pools", headers=auth_headers["ops"])
     assert r.status_code == 404
 
 
@@ -25,7 +25,7 @@ def test_boleto_cloud_403_atendente(client, auth_headers, monkeypatch):
     from app.config import settings
 
     monkeypatch.setattr(settings, "SAAS_CONTROL_PLANE", True)
-    r = client.get("/v1/saas/boleto-cloud/pools", headers=auth_headers["a1"])
+    r = client.get("/v1/saas/cobranca/pools", headers=auth_headers["a1"])
     assert r.status_code == 403
 
 
@@ -33,7 +33,7 @@ def test_boleto_cloud_get_404_sem_cadastro(client, auth_headers, monkeypatch):
     from app.config import settings
 
     monkeypatch.setattr(settings, "SAAS_CONTROL_PLANE", True)
-    r = client.get("/v1/saas/boleto-cloud", headers=auth_headers["ops"])
+    r = client.get("/v1/saas/cobranca", headers=auth_headers["ops"])
     assert r.status_code == 404
 
 
@@ -44,7 +44,7 @@ def test_boleto_cloud_upsert_mascara_e_mantem_se_vazio(client, auth_headers, db_
     h = auth_headers["ops"]
 
     criado = client.put(
-        "/v1/saas/boleto-cloud",
+        "/v1/saas/cobranca",
         headers=h,
         json={
             "apelido": "piloto-sandbox",
@@ -68,7 +68,7 @@ def test_boleto_cloud_upsert_mascara_e_mantem_se_vazio(client, auth_headers, db_
     assert decrypt_str(row.conta_token_cifrado) == "token_conta_secreto"
 
     manter = client.put(
-        "/v1/saas/boleto-cloud",
+        "/v1/saas/cobranca",
         headers=h,
         json={
             "apelido": "piloto-renomeado",
@@ -82,7 +82,7 @@ def test_boleto_cloud_upsert_mascara_e_mantem_se_vazio(client, auth_headers, db_
     db_session.refresh(row)
     assert decrypt_str(row.api_key_cifrada) == "api-key_secreta"
 
-    get_r = client.get("/v1/saas/boleto-cloud", headers=h)
+    get_r = client.get("/v1/saas/cobranca", headers=h)
     assert get_r.status_code == 200
     assert get_r.json()["tem_api_key"] is True
     assert get_r.json()["tem_conta_token"] is True
@@ -95,7 +95,7 @@ def test_pool_crud_lista_e_testar(client, auth_headers, db_session, monkeypatch)
     h = auth_headers["ops"]
 
     criado = client.post(
-        "/v1/saas/boleto-cloud/pools",
+        "/v1/saas/cobranca/pools",
         headers=h,
         json={
             "apelido": "pool-a",
@@ -110,7 +110,7 @@ def test_pool_crud_lista_e_testar(client, auth_headers, db_session, monkeypatch)
     assert criado.json()["tem_api_key"] is True
     assert criado.json()["clientes_vinculados"] == 0
 
-    lista = client.get("/v1/saas/boleto-cloud/pools", headers=h)
+    lista = client.get("/v1/saas/cobranca/pools", headers=h)
     assert lista.status_code == 200
     assert lista.json()["total"] >= 1
     assert any(p["id"] == pool_id for p in lista.json()["items"])
@@ -144,7 +144,7 @@ def test_vinculo_cliente_encerra_anterior(client, auth_headers, db_session, monk
     db_session.refresh(cli)
 
     p1 = client.post(
-        "/v1/saas/boleto-cloud/pools",
+        "/v1/saas/cobranca/pools",
         headers=h,
         json={
             "apelido": "origem",
@@ -154,7 +154,7 @@ def test_vinculo_cliente_encerra_anterior(client, auth_headers, db_session, monk
         },
     ).json()
     p2 = client.post(
-        "/v1/saas/boleto-cloud/pools",
+        "/v1/saas/cobranca/pools",
         headers=h,
         json={
             "apelido": "destino",
@@ -165,7 +165,7 @@ def test_vinculo_cliente_encerra_anterior(client, auth_headers, db_session, monk
     ).json()
 
     v1 = client.post(
-        f"/v1/saas/boleto-cloud/clientes/{cli.id}/vinculos",
+        f"/v1/saas/cobranca/clientes/{cli.id}/vinculos",
         headers=h,
         json={"pool_id": p1["id"], "encerrar_anterior": True},
     )
@@ -173,7 +173,7 @@ def test_vinculo_cliente_encerra_anterior(client, auth_headers, db_session, monk
     assert v1.json()["ativo_agora"] is True
 
     v2 = client.post(
-        f"/v1/saas/boleto-cloud/clientes/{cli.id}/vinculos",
+        f"/v1/saas/cobranca/clientes/{cli.id}/vinculos",
         headers=h,
         json={"pool_id": p2["id"], "encerrar_anterior": True},
     )
@@ -181,7 +181,7 @@ def test_vinculo_cliente_encerra_anterior(client, auth_headers, db_session, monk
     assert v2.json()["pool_id"] == p2["id"]
     assert v2.json()["ativo_agora"] is True
 
-    lista = client.get(f"/v1/saas/boleto-cloud/clientes/{cli.id}/vinculos", headers=h)
+    lista = client.get(f"/v1/saas/cobranca/clientes/{cli.id}/vinculos", headers=h)
     assert lista.status_code == 200
     items = lista.json()["items"]
     assert len(items) == 2
@@ -205,7 +205,7 @@ def test_boleto_cloud_testar_sem_credencial_400(client, auth_headers, db_session
         )
     )
     db_session.commit()
-    r = client.post("/v1/saas/boleto-cloud/testar", headers=auth_headers["ops"])
+    r = client.post("/v1/saas/cobranca/testar", headers=auth_headers["ops"])
     assert r.status_code == 400
 
 
@@ -214,7 +214,7 @@ def test_boleto_cloud_testar_mock_ok(client, auth_headers, db_session, monkeypat
 
     monkeypatch.setattr(settings, "SAAS_CONTROL_PLANE", True)
     client.put(
-        "/v1/saas/boleto-cloud",
+        "/v1/saas/cobranca",
         headers=auth_headers["ops"],
         json={
             "apelido": "piloto",

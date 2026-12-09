@@ -86,7 +86,7 @@ def _puxar_do_control_plane() -> CredenciaisCobranca | None:
     token = (settings.SAAS_INSTANCE_INGEST_TOKEN or "").strip()
     if not url or not token:
         return None
-    endpoint = f"{url}/v1/saas/boleto-cloud/emissao-credencial"
+    endpoint = f"{url}/v1/saas/cobranca/emissao-credencial"
     try:
         resp = httpx.get(
             endpoint,

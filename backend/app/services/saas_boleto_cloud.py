@@ -253,7 +253,7 @@ def vincular_cliente(db: Session, cliente_saas_id: int, data: BoletoVinculoCreat
 
     # Opção A (#365): espelha API Key na config local deste banco (útil quando o
     # control-plane também fatura, e nos testes). Instâncias remotas puxam via
-    # GET /saas/boleto-cloud/emissao-credencial com o token de ingest.
+    # GET /saas/cobranca/emissao-credencial com o token de ingest.
     try:
         from app.services.cobranca.faturamento_cobranca import aplicar_espelho_pool
         from app.services.secret_box import decrypt_str
