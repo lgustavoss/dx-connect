@@ -5,6 +5,12 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 
 ## [Unreleased]
 
+### SaaS Control Plane
+
+#### Correções
+
+- Painel Ops → Cobrança: a tela de pools volta a abrir (a URL antiga era bloqueada na rede e parecia “sem conexão”)
+
 ## [26.12.001] - 2026-12-08
 
 ### DeskRudder
