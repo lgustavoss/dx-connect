@@ -1,4 +1,4 @@
-# Emissão de boleto (Boleto Cloud) — #365
+﻿# Emissão de boleto (Boleto Cloud) — #365
 
 ## Visão geral
 
@@ -15,7 +15,7 @@ A geração de boleto no DeskRudder usa o adaptador `ProvedorCobranca` (`backend
 ### Pull da API Key (instância remota)
 
 ```
-GET /v1/saas/boleto-cloud/emissao-credencial
+GET /v1/saas/cobranca/emissao-credencial
 Authorization: Bearer <SAAS_INSTANCE_INGEST_TOKEN>
 ```
 

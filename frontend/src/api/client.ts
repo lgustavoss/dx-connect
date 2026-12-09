@@ -6706,26 +6706,26 @@ export namespace SaasBoletoCloud {
 }
 
 export const saasBoletoCloud = {
-  listarPools: () => api<SaasBoletoCloud.PoolLista>('/saas/boleto-cloud/pools'),
+  listarPools: () => api<SaasBoletoCloud.PoolLista>('/saas/cobranca/pools'),
   criarPool: (data: SaasBoletoCloud.PoolUpsert) =>
-    api<SaasBoletoCloud.Pool>('/saas/boleto-cloud/pools', {
+    api<SaasBoletoCloud.Pool>('/saas/cobranca/pools', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
   atualizarPool: (id: number, data: SaasBoletoCloud.PoolUpsert) =>
-    api<SaasBoletoCloud.Pool>(`/saas/boleto-cloud/pools/${id}`, {
+    api<SaasBoletoCloud.Pool>(`/saas/cobranca/pools/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
   testarPool: (id: number) =>
-    api<SaasBoletoCloud.TestarResultado>(`/saas/boleto-cloud/pools/${id}/testar`, {
+    api<SaasBoletoCloud.TestarResultado>(`/saas/cobranca/pools/${id}/testar`, {
       method: 'POST',
       body: JSON.stringify({}),
     }),
   listarVinculos: (clienteSaasId: number) =>
-    api<SaasBoletoCloud.VinculoLista>(`/saas/boleto-cloud/clientes/${clienteSaasId}/vinculos`),
+    api<SaasBoletoCloud.VinculoLista>(`/saas/cobranca/clientes/${clienteSaasId}/vinculos`),
   vincular: (clienteSaasId: number, data: SaasBoletoCloud.VinculoCreate) =>
-    api<SaasBoletoCloud.Vinculo>(`/saas/boleto-cloud/clientes/${clienteSaasId}/vinculos`, {
+    api<SaasBoletoCloud.Vinculo>(`/saas/cobranca/clientes/${clienteSaasId}/vinculos`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
