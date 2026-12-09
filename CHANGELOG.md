@@ -10,6 +10,7 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 #### Correções
 
 - Painel Ops → Cobrança: a tela de pools volta a abrir (a URL antiga era bloqueada na rede e parecia “sem conexão”)
+- Painel Ops → Alertas: o seletor de cliente volta a listar as contas (a busca pedia mais itens do que a API permite e falhava em silêncio)
 
 ## [26.12.001] - 2026-12-08
 
