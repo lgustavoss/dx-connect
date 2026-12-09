@@ -111,7 +111,8 @@ export function SaasAlertas() {
     setForbidden(false)
     setIndisponivel(false)
     saasClientes
-      .list({ ordenar_por: 'nome', ordem: 'asc', limit: 200, offset: 0 })
+      // API /saas/clientes: limit máximo 100 (422 se maior) — bug que esvaziava o seletor.
+      .list({ ordenar_por: 'nome', ordem: 'asc', limit: 100, offset: 0 })
       .then(({ items }) => setClientes(items))
       .catch((err) => {
         if (err instanceof ApiError && err.status === 403) {
