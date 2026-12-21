@@ -5,12 +5,42 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 
 ## [Unreleased]
 
+### DeskRudder
+
+#### Correções
+
+- Faturamento: o seletor de **competência** usa o mesmo padrão visual do painel (mês e ano), sem o calendário nativo do navegador (#1495)
+- Faturamento: removido o atalho solto «Este mês» no seletor — a tela já abre na competência atual
+- Faturamento: calendário de datas (vencimento/período) no tema do painel, no lugar do seletor nativo do navegador
+
+#### Melhorias
+
+- Menu: grupo **Financeiro** no lateral, com **Painel financeiro** e **Faturamento**
+- Financeiro: **Painel financeiro** mostra o resumo do A receber (a vencer, vencido, aging e previsão); a aba A receber do Faturamento fica só com a lista de títulos
+- Faturamento: lista limpa para conferir o mês; **Nova fatura** abre página própria (`/faturamento/nova`), no padrão das demais telas
+- Faturamento: filtros em uma barra compacta (competência, estado, NFS-e / status e rede), sem fileiras de botões
+- Faturamento: campo **Buscar** filtra na hora por cliente, CNPJ, valor ou competência
+- Faturamento: clicar na fatura abre a **página de detalhe** (aprovar, rejeitar, boleto e NFS-e) — a lista não abre mais painel no meio da tabela
+- Faturamento: na página da fatura fica claro que **aprovar** libera o título a receber e o **boleto** é o passo seguinte
+- Faturamento: textos de emissão falam só em **gerar boleto**, sem citar o provedor
+- Faturamento: fatura **sem contrato** com empresa, valor e vencimento (período opcional) (#1496)
+- Contas bancárias: só dados de agência/conta/carteira; o **cedente** vem da empresa da instalação e o **token de emissão** do pool no painel Ops
+- Contas bancárias: banco escolhido por **pesquisa** (código + nome), sem digitar código e nome soltos
+- Contas bancárias: rótulos **Dígito da agência/conta** (no lugar de «DV») e campo **Sequencial do nosso número**
+- Contas bancárias: status **Rascunho / Aguardando liberação / Pronta** com **Solicitar liberação** e **Verificar liberação** — o cliente não precisa entrar no portal do provedor
+- Ops → Cobrança: pool passa a aceitar o **token de emissão**, espelhado nas instâncias vinculadas
+- Faturamento: política com **multa**, **juros ao mês** e **desconto por antecipação** (com prazo em dias) aplicados na emissão do boleto
+
 ### SaaS Control Plane
 
 #### Correções
 
 - Painel Ops → Cobrança: a tela de pools volta a abrir (a URL antiga era bloqueada na rede e parecia “sem conexão”)
 - Painel Ops → Alertas: o seletor de cliente volta a listar as contas (a busca pedia mais itens do que a API permite e falhava em silêncio)
+
+#### Melhorias
+
+- Ops → Cobrança: fila de **liberações pendentes** com checklist dos dados bancários do cliente; cole o token, vincule o pool e marque como liberada
 
 ## [26.12.001] - 2026-12-08
 

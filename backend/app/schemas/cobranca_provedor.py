@@ -10,12 +10,13 @@ class CobrancaProvedorRead(BaseModel):
     api_base_url: str
     ativo: bool
     tem_api_key: bool
+    tem_conta_token: bool = False
     pool_id_origem: int | None = None
     pool_apelido: str | None = None
 
 
 class CobrancaProvedorEspelhoIn(BaseModel):
-    """Grava espelho local da API Key (uso interno / testes; preferir pull)."""
+    """Grava espelho local da API Key e token (uso interno / testes; preferir pull)."""
 
     api_key: str = Field(..., min_length=8, max_length=512)
     api_base_url: str = Field(
@@ -25,3 +26,4 @@ class CobrancaProvedorEspelhoIn(BaseModel):
     )
     pool_id: int | None = None
     pool_apelido: str | None = Field(default=None, max_length=120)
+    conta_token: str | None = Field(default=None, max_length=512)

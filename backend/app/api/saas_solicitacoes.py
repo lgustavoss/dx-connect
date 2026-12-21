@@ -21,6 +21,7 @@ from app.services.solicitacao_melhoria_copy import status_da_fase
 from app.services import saas_solicitacao_grupo as grupo
 from app.services import saas_solicitacao_ingest as ingest
 from app.services import saas_solicitacao_triagem as triagem
+from app.schemas.saas_boleto_cloud import BoletoLiberacaoIngest as BoletoLiberacaoIngestBody
 from app.schemas.saas_solicitacao import (
     SaasSolicitacaoAnexoRead,
     SaasSolicitacaoComentarioCreate,
@@ -86,6 +87,33 @@ def ingest_solicitacao(
     if row.cliente is None:
         row.cliente = cliente
     return ingest.item_lista(row)
+
+
+@router.post("/ingest/cobranca-liberacao", status_code=201)
+def ingest_cobranca_liberacao(
+    data: BoletoLiberacaoIngestBody,
+    db: Session = Depends(get_db),
+    _: None = Depends(exigir_saas_control_plane),
+    authorization: str | None = Header(None),
+    x_saas_instance_token: str | None = Header(None, alias="X-Saas-Instance-Token"),
+):
+    """Instância envia snapshot da conta bancária para o Ops cadastrar no Boleto Cloud."""
+    from app.services import saas_boleto_cloud as boleto_svc
+
+    token = _token_from_headers(authorization, x_saas_instance_token)
+    slug = (data.instance_slug or "").strip()
+    if slug:
+        cliente = ingest.autenticar_ingest(db, slug=slug, token=token)
+    else:
+        cliente = ingest.autenticar_ingest_por_token(db, token)
+    item = boleto_svc.upsert_liberacao_solicitacao(
+        db,
+        cliente=cliente,
+        conta_id_origem=data.conta_id_origem,
+        snapshot=data.snapshot,
+    )
+    db.commit()
+    return item
 
 
 @router.post("/ingest/solicitacoes/{origem_id}/comentarios", response_model=SaasSolicitacaoComentarioRead)

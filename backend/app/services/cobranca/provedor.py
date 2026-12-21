@@ -32,6 +32,11 @@ class PedidoBoleto:
     pagador: PagadorBoleto
     conta_token: str
     instrucao: str | None = None
+    # Multa %; juros diário % (já convertido); desconto % e prazo em dias antes do vencimento.
+    multa_percentual: Decimal | None = None
+    juros_diario_percentual: Decimal | None = None
+    desconto_percentual: Decimal | None = None
+    desconto_dias_antes: int | None = None
 
 
 @dataclass(frozen=True)

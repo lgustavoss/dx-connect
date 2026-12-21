@@ -30,7 +30,8 @@ def test_gha_script_atualiza_admin_center_e_bloqueia_saas_no_cliente():
 def test_stack_client_migrate_fecha_stdin():
     """Evita docker compose run engolir o resto do script em SSH (bash -s)."""
     text = (ROOT / "deploy" / "scripts" / "stack-client.sh").read_text(encoding="utf-8")
-    assert "dc run --rm -T backend alembic upgrade head </dev/null" in text
+    assert 'docker compose -f "$COMPOSE_FILE" --project-name "$PROJECT" "$@" </dev/null' in text
+    assert "dc run --rm -T backend alembic upgrade head" in text
 
 
 def test_deploy_recusa_host_legado_duplexsoft():

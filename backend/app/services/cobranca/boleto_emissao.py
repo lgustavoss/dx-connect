@@ -51,7 +51,44 @@ def _so_digitos(valor: str | None) -> str:
     return re.sub(r"\D+", "", valor or "")
 
 
-def _conta_padrao(db: Session) -> CobrancaContaBancaria:
+def _juros_diario_de_mensal(percentual_mes) -> Decimal | None:
+    """API do provedor espera juros % ao dia; a política guarda % ao mês."""
+    if percentual_mes is None:
+        return None
+    mes = Decimal(str(percentual_mes))
+    if mes < 0:
+        return None
+    return (mes / Decimal("30")).quantize(Decimal("0.0001"))
+
+
+def _instrucao_encargos(
+    *,
+    multa,
+    juros_mes,
+    desconto,
+    desconto_dias,
+    competencia: str,
+) -> str:
+    partes = [f"Ref. {competencia}."]
+    if multa is not None:
+        partes.append(f"Após o vencimento: multa de {Decimal(str(multa)):.2f}%.")
+    if juros_mes is not None:
+        partes.append(f"Juros de {Decimal(str(juros_mes)):.2f}% ao mês.")
+    if desconto is not None:
+        dias = 0 if desconto_dias is None else int(desconto_dias)
+        if dias <= 0:
+            partes.append(f"Desconto de {Decimal(str(desconto)):.2f}% até o vencimento.")
+        else:
+            partes.append(
+                f"Desconto de {Decimal(str(desconto)):.2f}% se pago até {dias} dia(s) antes do vencimento."
+            )
+    if len(partes) == 1:
+        partes.append("Não receber após o vencimento.")
+    return " ".join(partes)[:500]
+
+
+def _token_conta_legado(db: Session) -> str | None:
+    """Fallback transitório: token ainda gravado na conta bancária local."""
     row = (
         db.query(CobrancaContaBancaria)
         .filter(CobrancaContaBancaria.ativo.is_(True))
@@ -59,18 +96,24 @@ def _conta_padrao(db: Session) -> CobrancaContaBancaria:
         .first()
     )
     if not row or not (row.boleto_cloud_token_cifrado or "").strip():
+        return None
+    try:
+        return decrypt_str(row.boleto_cloud_token_cifrado)
+    except ValueError as e:
+        raise HTTPException(status_code=500, detail="Token de emissão legado ilegível.") from e
+
+
+def _resolver_conta_token(db: Session, cred_token: str | None) -> str:
+    token = (cred_token or "").strip() or _token_conta_legado(db)
+    if not token:
         raise HTTPException(
             status_code=400,
             detail=(
-                "Cadastre uma conta bancária com token do Boleto Cloud em "
-                "Configurações → Financeiro → Contas bancárias."
+                "Token de emissão não configurado. Peça ao administrador para "
+                "cadastrar o token no pool de cobrança do painel Ops."
             ),
         )
-    try:
-        decrypt_str(row.boleto_cloud_token_cifrado)  # valida cifra
-    except ValueError as e:
-        raise HTTPException(status_code=500, detail="Token da conta bancária ilegível.") from e
-    return row
+    return token
 
 
 def _pagador_do_titulo(db: Session, titulo: TituloReceber) -> PagadorBoleto:
@@ -144,10 +187,14 @@ def gerar_boleto_titulo(
     if fatura is not None and fatura.status != FATURA_APROVADA:
         raise HTTPException(status_code=400, detail="A fatura precisa estar aprovada para gerar o boleto.")
 
-    conta = _conta_padrao(db)
-    conta_token = decrypt_str(conta.boleto_cloud_token_cifrado)
     cred = resolver_credenciais(db)
+    conta_token = _resolver_conta_token(db, cred.conta_token)
     pagador = _pagador_do_titulo(db, titulo)
+    pol = fat_svc.garantir_politica(db)
+    multa = pol.boleto_multa_percentual
+    juros_mes = pol.boleto_juros_mes_percentual
+    desconto = pol.boleto_desconto_percentual
+    desconto_dias = pol.boleto_desconto_dias_antes
 
     pedido = PedidoBoleto(
         token_controle=_token_controle(titulo.id),
@@ -158,7 +205,17 @@ def gerar_boleto_titulo(
         numero_documento=str(titulo.id),
         pagador=pagador,
         conta_token=conta_token,
-        instrucao=f"Não receber após o vencimento. Ref. {titulo.competencia}",
+        instrucao=_instrucao_encargos(
+            multa=multa,
+            juros_mes=juros_mes,
+            desconto=desconto,
+            desconto_dias=desconto_dias,
+            competencia=titulo.competencia,
+        ),
+        multa_percentual=Decimal(str(multa)) if multa is not None else None,
+        juros_diario_percentual=_juros_diario_de_mensal(juros_mes),
+        desconto_percentual=Decimal(str(desconto)) if desconto is not None else None,
+        desconto_dias_antes=int(desconto_dias) if desconto_dias is not None else None,
     )
 
     provedor = provedor_override or get_provedor(api_key=cred.api_key, api_base_url=cred.api_base_url)

@@ -40,6 +40,7 @@ def gravar_espelho(
         api_base_url=body.api_base_url,
         pool_id=body.pool_id,
         pool_apelido=body.pool_apelido,
+        conta_token=body.conta_token,
     )
     registrar_audit(
         db,
@@ -51,6 +52,8 @@ def gravar_espelho(
             "pool_id_origem": row.pool_id_origem,
             "pool_apelido": row.pool_apelido,
             "tem_api_key": True,
+            "tem_conta_token": bool((body.conta_token or "").strip())
+            or bool((row.conta_token_cifrado or "").strip()),
         },
     )
     db.commit()

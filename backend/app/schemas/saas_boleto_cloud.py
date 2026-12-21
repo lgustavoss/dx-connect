@@ -18,6 +18,7 @@ class BoletoPoolRead(BaseModel):
     notas: str | None = None
     ativo: bool
     tem_api_key: bool
+    tem_conta_token: bool = False
     clientes_vinculados: int = 0
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -35,6 +36,8 @@ class BoletoPoolUpsert(BaseModel):
     notas: str | None = None
     ativo: bool = True
     api_key: str | None = Field(default=None, max_length=512)
+    # Token da conta de emissão; só atualiza se enviado (não vazio).
+    conta_token: str | None = Field(default=None, max_length=512)
 
 
 class BoletoPoolLista(BaseModel):
@@ -112,3 +115,42 @@ class BoletoEmissaoCredencial(BaseModel):
     provedor: str = "boleto_cloud"
     pool_id: int | None = None
     pool_apelido: str | None = None
+    conta_token: str | None = None
+
+
+class BoletoLiberacaoIngest(BaseModel):
+    """Instância → control-plane: snapshot da conta para cadastro manual no BC."""
+
+    conta_id_origem: int = Field(..., ge=1)
+    snapshot: dict
+    instance_slug: str | None = Field(default=None, max_length=80)
+
+
+class BoletoLiberacaoConcluir(BaseModel):
+    pool_id: int = Field(..., ge=1)
+    conta_token: str | None = Field(default=None, max_length=512)
+    notas: str | None = None
+
+
+class BoletoLiberacaoRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    cliente_saas_id: int
+    cliente_nome: str | None = None
+    cliente_slug: str | None = None
+    conta_id_origem: int
+    status: str
+    snapshot: dict | None = None
+    pool_id: int | None = None
+    pool_apelido: str | None = None
+    notas: str | None = None
+    solicitado_em: datetime | None = None
+    concluido_em: datetime | None = None
+    created_at: datetime | None = None
+
+
+class BoletoLiberacaoLista(BaseModel):
+    items: list[BoletoLiberacaoRead]
+    total: int
+

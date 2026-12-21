@@ -27,6 +27,9 @@ import { CrmLeads } from './pages/CrmLeads'
 import { CrmNegociacaoDetalhe } from './pages/CrmNegociacaoDetalhe'
 import { CrmContratos } from './pages/CrmContratos'
 import { Faturamento } from './pages/Faturamento'
+import { FaturaDetalhe } from './pages/FaturaDetalhe'
+import { FaturaNova } from './pages/FaturaNova'
+import { PainelFinanceiro } from './pages/PainelFinanceiro'
 import { OperacaoCarteira } from './pages/operacao/OperacaoCarteira'
 import { OperacaoTimeline } from './pages/operacao/OperacaoTimeline'
 import { ConfigCrmFunil } from './pages/ConfigCrmFunil'
@@ -493,6 +496,30 @@ function AppRoutes() {
             <PermissaoRoute codigo="crm.ver">
               <OperacaoTimeline />
             </PermissaoRoute>
+          }
+        />
+        <Route
+          path="painel-financeiro"
+          element={
+            <AlgumaPermissaoRoute codigos={['faturamento.ver']} tambemFinanceiro>
+              <PainelFinanceiro />
+            </AlgumaPermissaoRoute>
+          }
+        />
+        <Route
+          path="faturamento/nova"
+          element={
+            <AlgumaPermissaoRoute codigos={['faturamento.gerar']} tambemFinanceiro>
+              <FaturaNova />
+            </AlgumaPermissaoRoute>
+          }
+        />
+        <Route
+          path="faturamento/:id"
+          element={
+            <AlgumaPermissaoRoute codigos={['faturamento.ver']} tambemFinanceiro>
+              <FaturaDetalhe />
+            </AlgumaPermissaoRoute>
           }
         />
         <Route
