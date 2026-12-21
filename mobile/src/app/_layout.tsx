@@ -2,8 +2,11 @@ import { router, Stack, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { ActivityIndicator, LogBox, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AuthProvider, useAuth } from '../auth/AuthContext'
+import { AvisoAtualizacao } from '../components/AvisoAtualizacao'
+import { useAtualizacaoApp } from '../hooks/useAtualizacaoApp'
 import { escutarAberturaNotificacao, instalarHandlerNotificacao } from '../lib/push'
 import { RealtimeProvider } from '../lib/realtime'
 import { TemaProvider, useTema } from '../lib/tema'
@@ -18,6 +21,8 @@ function RootNav() {
   const { ready, me } = useAuth()
   const { cores, tema } = useTema()
   const pathname = usePathname()
+  const insets = useSafeAreaInsets()
+  const { disponivel, fechar: fecharAviso } = useAtualizacaoApp()
   useEffect(() => escutarAberturaNotificacao(), [])
 
   const precisaTrocarSenha = Boolean(me?.must_change_password)
@@ -39,14 +44,27 @@ function RootNav() {
     <>
       <StatusBar style={tema === 'dark' || !me ? 'light' : 'dark'} />
       <RealtimeProvider ativo={Boolean(me)}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: 'slide_from_right',
-            gestureEnabled: true,
-            fullScreenGestureEnabled: true,
-          }}
-        />
+        <View style={{ flex: 1 }}>
+          {disponivel ? (
+            <View style={{ paddingTop: insets.top, backgroundColor: cores.tealSoft }}>
+              <AvisoAtualizacao
+                versao={disponivel.version}
+                urlDownload={disponivel.download_url}
+                onFechar={fecharAviso}
+              />
+            </View>
+          ) : null}
+          <View style={{ flex: 1 }}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                animation: 'slide_from_right',
+                gestureEnabled: true,
+                fullScreenGestureEnabled: true,
+              }}
+            />
+          </View>
+        </View>
       </RealtimeProvider>
     </>
   )

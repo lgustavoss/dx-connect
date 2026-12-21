@@ -21,6 +21,8 @@ export const coresClaro = {
   text: '#0F172A',
   muted: '#64748B',
   border: '#E6EAF0',
+  /** Trilha do switch desligado — precisa contrastar com a superfície do card. */
+  trilhaDesligada: '#CBD5E1',
   danger: '#DC2626',
   dangerBg: '#FEF2F2',
   warning: '#B45309',
@@ -47,6 +49,7 @@ export const coresEscuro: Cores = {
   text: '#F1F5F9',
   muted: '#94A3B8',
   border: '#1E293B',
+  trilhaDesligada: '#475569',
   danger: '#F87171',
   dangerBg: '#3F1A1F',
   warning: '#FCD34D',
