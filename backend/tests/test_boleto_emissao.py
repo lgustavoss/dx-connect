@@ -44,7 +44,6 @@ def _preparar_cobranca(db) -> None:
     db.add(
         CobrancaContaBancaria(
             apelido="Conta teste",
-            boleto_cloud_token_cifrado=encrypt_str("conta-token-teste"),
             ativo=True,
             padrao=True,
         )
@@ -54,6 +53,7 @@ def _preparar_cobranca(db) -> None:
             provedor="boleto_cloud",
             api_base_url="https://sandbox.boletocloud.com/api/v1",
             api_key_cifrada=encrypt_str("api-key-teste"),
+            conta_token_cifrado=encrypt_str("conta-token-teste"),
             ativo=True,
             pool_apelido="pool-teste",
         )

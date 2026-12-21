@@ -76,6 +76,18 @@ class BoletoCloudProvedor:
         }
         if pedido.instrucao:
             data["boleto.instrucao"] = pedido.instrucao[:500]
+        if pedido.multa_percentual is not None:
+            data["boleto.multa"] = f"{Decimal(pedido.multa_percentual).quantize(Decimal('0.01')):.2f}"
+        if pedido.juros_diario_percentual is not None:
+            data["boleto.juros"] = f"{Decimal(pedido.juros_diario_percentual).quantize(Decimal('0.0001')):.4f}"
+        if pedido.desconto_percentual is not None:
+            pct = f"{Decimal(pedido.desconto_percentual).quantize(Decimal('0.01')):.2f}"
+            dias = pedido.desconto_dias_antes
+            if dias is None or int(dias) == 0:
+                data["boleto.desconto"] = pct
+            else:
+                data["boleto.descontoDetalhe.percentual"] = pct
+                data["boleto.descontoDetalhe.dias"] = str(int(dias))
         if pag.cep:
             data["boleto.pagador.endereco.cep"] = _so_digitos(pag.cep)[:8]
         if pag.uf:

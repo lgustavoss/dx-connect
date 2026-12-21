@@ -3886,7 +3886,7 @@ export namespace Faturamento {
   }
   export interface Fatura {
     id: number;
-    contrato_id: number;
+    contrato_id: number | null;
     empresa_id: number | null;
     empresa_nome: string | null;
     cnpj: string | null;
@@ -3913,7 +3913,7 @@ export namespace Faturamento {
   export interface Titulo {
     id: number;
     fatura_id: number | null;
-    contrato_id: number;
+    contrato_id: number | null;
     empresa_id: number | null;
     empresa_nome: string | null;
     rede_id?: number | null;
@@ -3998,6 +3998,10 @@ export namespace Faturamento {
     gatilho: GatilhoFaturamento;
     gatilho_dias: number;
     proporcional_primeira_fatura: boolean;
+    boleto_multa_percentual?: string | number | null;
+    boleto_juros_mes_percentual?: string | number | null;
+    boleto_desconto_percentual?: string | number | null;
+    boleto_desconto_dias_antes?: number | null;
   }
   export type PoliticaUpdate = Partial<Politica>;
 }
@@ -4015,8 +4019,15 @@ export const faturamento = {
     api<Faturamento.Fatura[]>(withParams('/faturamento/faturas', params)),
   obterFatura: (id: number) => api<Faturamento.Fatura>(`/faturamento/faturas/${id}`),
   listContratosElegiveis: () => api<Faturamento.ContratoElegivel[]>('/faturamento/contratos-elegiveis'),
-  gerarFatura: (data: { contrato_id: number; competencia?: string | null }) =>
-    api<Faturamento.Fatura>('/faturamento/faturas', { method: 'POST', body: JSON.stringify(data) }),
+  gerarFatura: (data: {
+    contrato_id?: number | null;
+    empresa_id?: number | null;
+    valor?: number | string | null;
+    vencimento?: string | null;
+    periodo_inicio?: string | null;
+    periodo_fim?: string | null;
+    competencia?: string | null;
+  }) => api<Faturamento.Fatura>('/faturamento/faturas', { method: 'POST', body: JSON.stringify(data) }),
   gerarCompetencia: (data?: { competencia?: string | null }) =>
     api<Faturamento.GerarCompetenciaOut>('/faturamento/faturas/gerar-competencia', {
       method: 'POST',
@@ -6647,6 +6658,7 @@ export namespace SaasBoletoCloud {
     notas?: string | null
     ativo: boolean
     tem_api_key: boolean
+    tem_conta_token?: boolean
     clientes_vinculados: number
     created_at?: string | null
     updated_at?: string | null
@@ -6659,6 +6671,7 @@ export namespace SaasBoletoCloud {
     notas?: string | null
     ativo?: boolean
     api_key?: string | null
+    conta_token?: string | null
   }
   export interface PoolLista {
     items: Pool[]
@@ -6703,6 +6716,45 @@ export namespace SaasBoletoCloud {
     mensagem: string
     http_status?: number | null
   }
+  export interface LiberacaoSnapshot {
+    conta_id?: number
+    apelido?: string | null
+    banco_codigo?: string | null
+    banco_nome?: string | null
+    agencia?: string | null
+    agencia_dv?: string | null
+    conta?: string | null
+    conta_dv?: string | null
+    carteira?: string | null
+    sequencial_nosso_numero?: string | null
+    notas?: string | null
+    cedente_razao_social?: string | null
+    cedente_cnpj?: string | null
+  }
+  export interface Liberacao {
+    id: number
+    cliente_saas_id: number
+    cliente_nome?: string | null
+    cliente_slug?: string | null
+    conta_id_origem: number
+    status: string
+    snapshot?: LiberacaoSnapshot | null
+    pool_id?: number | null
+    pool_apelido?: string | null
+    notas?: string | null
+    solicitado_em?: string | null
+    concluido_em?: string | null
+    created_at?: string | null
+  }
+  export interface LiberacaoLista {
+    items: Liberacao[]
+    total: number
+  }
+  export interface LiberacaoConcluir {
+    pool_id: number
+    conta_token?: string | null
+    notas?: string | null
+  }
 }
 
 export const saasBoletoCloud = {
@@ -6729,10 +6781,20 @@ export const saasBoletoCloud = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  listarLiberacoes: (params?: { status?: string; cliente_saas_id?: number }) =>
+    api<SaasBoletoCloud.LiberacaoLista>(
+      withParams('/saas/cobranca/liberacoes', params),
+    ),
+  concluirLiberacao: (id: number, data: SaasBoletoCloud.LiberacaoConcluir) =>
+    api<SaasBoletoCloud.Liberacao>(`/saas/cobranca/liberacoes/${id}/concluir`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
 }
 
 /** Contas bancárias de cobrança na instância (#1392). */
 export namespace CobrancaContas {
+  export type LiberacaoStatus = 'rascunho' | 'aguardando_ops' | 'pronta'
   export interface Conta {
     id: number
     apelido: string
@@ -6743,11 +6805,16 @@ export namespace CobrancaContas {
     conta?: string | null
     conta_dv?: string | null
     carteira?: string | null
+    sequencial_nosso_numero?: string | null
     titular_nome?: string | null
     titular_documento?: string | null
     ativo: boolean
     padrao: boolean
     tem_token: boolean
+    liberacao_status?: LiberacaoStatus
+    liberacao_solicitada_em?: string | null
+    liberacao_pronta_em?: string | null
+    emissao_pronta?: boolean
     notas?: string | null
     created_at?: string | null
     updated_at?: string | null
@@ -6761,6 +6828,7 @@ export namespace CobrancaContas {
     conta?: string | null
     conta_dv?: string | null
     carteira?: string | null
+    sequencial_nosso_numero?: string | null
     titular_nome?: string | null
     titular_documento?: string | null
     ativo?: boolean
@@ -6771,6 +6839,7 @@ export namespace CobrancaContas {
   export interface Lista {
     items: Conta[]
     total: number
+    emissao_pronta?: boolean
   }
 }
 
@@ -6788,6 +6857,16 @@ export const cobrancaContas = {
     }),
   desativar: (id: number) =>
     api<CobrancaContas.Conta>(`/cobranca/contas-bancarias/${id}/desativar`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+  solicitarLiberacao: (id: number) =>
+    api<CobrancaContas.Conta>(`/cobranca/contas-bancarias/${id}/solicitar-liberacao`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+  verificarLiberacao: (id: number) =>
+    api<CobrancaContas.Conta>(`/cobranca/contas-bancarias/${id}/verificar-liberacao`, {
       method: 'POST',
       body: JSON.stringify({}),
     }),

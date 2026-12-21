@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 GatilhoFaturamento = Literal[
     "data_inicio",
@@ -17,6 +17,10 @@ class FaturamentoPoliticaRead(BaseModel):
     gatilho: str
     gatilho_dias: int
     proporcional_primeira_fatura: bool
+    boleto_multa_percentual: Decimal | None = None
+    boleto_juros_mes_percentual: Decimal | None = None
+    boleto_desconto_percentual: Decimal | None = None
+    boleto_desconto_dias_antes: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -26,13 +30,17 @@ class FaturamentoPoliticaUpdate(BaseModel):
     gatilho: GatilhoFaturamento | None = None
     gatilho_dias: int | None = Field(None, ge=0, le=365)
     proporcional_primeira_fatura: bool | None = None
+    boleto_multa_percentual: Decimal | None = Field(None, ge=0, le=100)
+    boleto_juros_mes_percentual: Decimal | None = Field(None, ge=0, le=100)
+    boleto_desconto_percentual: Decimal | None = Field(None, ge=0, le=100)
+    boleto_desconto_dias_antes: int | None = Field(None, ge=0, le=90)
 
 
 
 class TituloReceberRead(BaseModel):
     id: int
     fatura_id: int | None = None
-    contrato_id: int
+    contrato_id: int | None = None
     empresa_id: int | None = None
     empresa_nome: str | None = None
     cnpj: str | None = None
@@ -84,7 +92,7 @@ class FaturaAnexoRead(BaseModel):
 
 class FaturaRead(BaseModel):
     id: int
-    contrato_id: int
+    contrato_id: int | None = None
     empresa_id: int | None = None
     empresa_nome: str | None = None
     cnpj: str | None = None
@@ -112,8 +120,51 @@ class FaturaRead(BaseModel):
 
 
 class FaturaGerarIn(BaseModel):
-    contrato_id: int
+    """Gera fatura por contrato (módulo comercial) ou avulsa por empresa (#1496)."""
+
+    contrato_id: int | None = None
+    empresa_id: int | None = None
+    valor: Decimal | None = Field(
+        None,
+        gt=0,
+        description="Obrigatório na fatura avulsa (sem contrato).",
+    )
+    vencimento: date | None = Field(
+        None,
+        description="Obrigatório na fatura avulsa — não inventar a partir da política.",
+    )
+    periodo_inicio: date | None = Field(
+        None,
+        description="Opcional na avulsa; se omitido, fica em branco.",
+    )
+    periodo_fim: date | None = Field(
+        None,
+        description="Opcional na avulsa; se omitido, fica em branco.",
+    )
     competencia: str | None = Field(None, description="YYYY-MM; omite = mês atual (America/Sao_Paulo)")
+
+    @model_validator(mode="after")
+    def _contrato_ou_empresa(self):
+        tem_contrato = self.contrato_id is not None
+        tem_empresa = self.empresa_id is not None
+        if tem_contrato and tem_empresa:
+            raise ValueError("Informe contrato ou empresa, não os dois.")
+        if not tem_contrato and not tem_empresa:
+            raise ValueError("Informe o contrato ou a empresa.")
+        if tem_empresa:
+            if self.valor is None:
+                raise ValueError("Informe o valor da fatura sem contrato.")
+            if self.vencimento is None:
+                raise ValueError("Informe a data de vencimento da fatura.")
+            if (self.periodo_inicio is None) ^ (self.periodo_fim is None):
+                raise ValueError("Informe início e fim do período, ou deixe os dois em branco.")
+            if (
+                self.periodo_inicio is not None
+                and self.periodo_fim is not None
+                and self.periodo_fim < self.periodo_inicio
+            ):
+                raise ValueError("O fim do período não pode ser anterior ao início.")
+        return self
 
 
 class FaturaGerarCompetenciaIn(BaseModel):

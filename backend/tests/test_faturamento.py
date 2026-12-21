@@ -530,3 +530,153 @@ def test_baixa_titulo_implantacao_sem_fatura_nao_exige_boleto(client, auth_heade
     assert baixa.json()["status"] == "pago"
     assert baixa.json()["tem_boleto"] is False
     assert baixa.json()["baixa_observacao"] is None
+
+
+def test_gerar_aprovar_fatura_sem_contrato(client, auth_headers):
+    """#1496: fatura avulsa por empresa, sem contrato no DeskRudder."""
+    from app.models import Empresa, Rede
+
+    h_fin = auth_headers["a2"]
+    comp = f"{date.today().year:04d}-{date.today().month:02d}"
+    vencto = vencimento_da_competencia(comp).isoformat()
+
+    db = SessionLocal()
+    try:
+        rede = db.query(Rede).first()
+        assert rede is not None
+        emp = Empresa(
+            tenant_id=1,
+            rede_id=rede.id,
+            nome="Posto Avulso Fat",
+            razao_social="Posto Avulso Fat Ltda",
+            cnpj_cpf="11222333000181",
+            ativo=True,
+            emite_nfse=False,
+        )
+        db.add(emp)
+        db.commit()
+        empresa_id = emp.id
+    finally:
+        db.close()
+
+    sem_valor = client.post(
+        "/v1/faturamento/faturas",
+        headers=h_fin,
+        json={"empresa_id": empresa_id, "competencia": comp, "vencimento": vencto},
+    )
+    assert sem_valor.status_code == 422
+
+    sem_venc = client.post(
+        "/v1/faturamento/faturas",
+        headers=h_fin,
+        json={"empresa_id": empresa_id, "valor": "450.50", "competencia": comp},
+    )
+    assert sem_venc.status_code == 422
+
+    venc_custom = date(2027, 1, 15).isoformat()
+    per_ini = date.today().replace(day=1).isoformat()
+    per_fim = date.today().replace(day=min(date.today().day, 28)).isoformat()
+    g = client.post(
+        "/v1/faturamento/faturas",
+        headers=h_fin,
+        json={
+            "empresa_id": empresa_id,
+            "valor": "450.50",
+            "competencia": comp,
+            "vencimento": venc_custom,
+            "periodo_inicio": per_ini,
+            "periodo_fim": per_fim,
+        },
+    )
+    assert g.status_code == 201, g.text
+    fatura = g.json()
+    assert fatura["contrato_id"] is None
+    assert fatura["empresa_id"] == empresa_id
+    assert fatura["status"] == "aguardando_aprovacao"
+    assert float(fatura["valor"]) == 450.5
+    assert fatura["vencimento"] == venc_custom
+    assert fatura["periodo_inicio"] is not None
+    assert fatura["periodo_fim"] is not None
+    assert fatura["emite_nfse"] is False
+    assert "Avulso" in (fatura["razao_social"] or fatura["empresa_nome"] or "")
+    fid = fatura["id"]
+
+    dup = client.post(
+        "/v1/faturamento/faturas",
+        headers=h_fin,
+        json={
+            "empresa_id": empresa_id,
+            "valor": "450.50",
+            "competencia": comp,
+            "vencimento": venc_custom,
+        },
+    )
+    assert dup.status_code == 200
+    assert dup.json()["id"] == fid
+
+    aprova = client.post(f"/v1/faturamento/faturas/{fid}/aprovar", headers=h_fin)
+    assert aprova.status_code == 200, aprova.text
+    body = aprova.json()
+    assert body["status"] == "aprovada"
+    assert body["titulo"]
+    assert body["titulo"]["contrato_id"] is None
+    assert body["titulo"]["empresa_id"] == empresa_id
+    assert float(body["titulo"]["valor"]) == 450.5
+    assert body["titulo"]["vencimento"] == venc_custom
+
+    recusa = client.post(
+        "/v1/faturamento/faturas",
+        headers=h_fin,
+        json={
+            "empresa_id": empresa_id,
+            "valor": "100",
+            "competencia": comp,
+            "vencimento": venc_custom,
+        },
+    )
+    assert recusa.status_code == 400
+
+    # Avulsa sem período: campos ficam nulos (não inventa ciclo).
+    emp2 = None
+    db = SessionLocal()
+    try:
+        rede = db.query(Rede).first()
+        emp2 = Empresa(
+            tenant_id=1,
+            rede_id=rede.id,
+            nome="Posto Sem Periodo",
+            razao_social="Posto Sem Periodo Ltda",
+            cnpj_cpf="22333444000192",
+            ativo=True,
+        )
+        db.add(emp2)
+        db.commit()
+        emp2_id = emp2.id
+    finally:
+        db.close()
+    sem_periodo = client.post(
+        "/v1/faturamento/faturas",
+        headers=h_fin,
+        json={
+            "empresa_id": emp2_id,
+            "valor": "200",
+            "competencia": comp,
+            "vencimento": venc_custom,
+        },
+    )
+    assert sem_periodo.status_code == 201, sem_periodo.text
+    assert sem_periodo.json()["periodo_inicio"] is None
+    assert sem_periodo.json()["periodo_fim"] is None
+    assert sem_periodo.json()["vencimento"] == venc_custom
+
+    # Fluxo com contrato continua ok na mesma competência (outra empresa/contrato).
+    contrato = _assinar_contrato(client, auth_headers["comercial"])
+    inicio = date.fromisoformat(str(contrato["data_inicio"]))
+    comp_c = f"{inicio.year:04d}-{inicio.month:02d}"
+    com_contrato = client.post(
+        "/v1/faturamento/faturas",
+        headers=h_fin,
+        json={"contrato_id": contrato["id"], "competencia": comp_c},
+    )
+    assert com_contrato.status_code == 201, com_contrato.text
+    assert com_contrato.json()["contrato_id"] == contrato["id"]

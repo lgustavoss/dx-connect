@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from app.models.boleto_pool import CobrancaContaBancaria
-from app.services.secret_box import decrypt_str
 
 
 def test_contas_403_sem_permissao(client, auth_headers):
@@ -11,7 +10,7 @@ def test_contas_403_sem_permissao(client, auth_headers):
     assert r.status_code == 403
 
 
-def test_contas_crud_mascara_token(client, auth_headers, db_session):
+def test_contas_crud_sem_token_local(client, auth_headers, db_session):
     h = auth_headers["admin"]
 
     criado = client.post(
@@ -25,19 +24,24 @@ def test_contas_crud_mascara_token(client, auth_headers, db_session):
             "conta": "56789",
             "conta_dv": "0",
             "padrao": True,
+            # Ignorado de propósito — token vem do pool Ops.
             "boleto_cloud_token": "token-secreto",
+            "titular_nome": "Outra Empresa LTDA",
+            "titular_documento": "00.000.000/0001-00",
         },
     )
     assert criado.status_code == 201, criado.text
     body = criado.json()
     assert body["apelido"] == "Conta principal"
-    assert body["tem_token"] is True
+    assert body["tem_token"] is False
     assert body["padrao"] is True
+    assert body.get("titular_nome") in (None, "")
     assert "boleto_cloud_token" not in body
     assert "boleto_cloud_token_cifrado" not in body
 
     row = db_session.query(CobrancaContaBancaria).one()
-    assert decrypt_str(row.boleto_cloud_token_cifrado) == "token-secreto"
+    assert not (row.boleto_cloud_token_cifrado or "").strip()
+    assert not (row.titular_nome or "").strip()
 
     # Segunda conta padrão desaloca a primeira.
     outra = client.post(
@@ -46,7 +50,6 @@ def test_contas_crud_mascara_token(client, auth_headers, db_session):
         json={
             "apelido": "Conta B",
             "padrao": True,
-            "boleto_cloud_token": "outro",
         },
     )
     assert outra.status_code == 201, outra.text
@@ -65,9 +68,6 @@ def test_contas_crud_mascara_token(client, auth_headers, db_session):
     )
     assert manter.status_code == 200, manter.text
     assert manter.json()["apelido"] == "Conta principal renomeada"
-    assert manter.json()["tem_token"] is True
-    db_session.refresh(row)
-    assert decrypt_str(row.boleto_cloud_token_cifrado) == "token-secreto"
 
     des = client.post(
         f"/v1/cobranca/contas-bancarias/{outra.json()['id']}/desativar",
