@@ -1,6 +1,6 @@
 # Necessário para `Form()` / `UploadFile` (envio de mídia WhatsApp, etc.).
 python-multipart==0.0.34
-fastapi==0.165.0
+fastapi==0.168.3
 starlette==1.10.0
 uvicorn[standard]==0.55.0
 gunicorn==27.0.1
