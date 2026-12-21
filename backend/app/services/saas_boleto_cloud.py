@@ -11,12 +11,22 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.models.boleto_pool import BOLETO_CLOUD_URL_SANDBOX, BoletoPool, BoletoPoolVinculo
+from app.models.boleto_pool import (
+    BOLETO_CLOUD_URL_SANDBOX,
+    SOLICITACAO_CONCLUIDA,
+    SOLICITACAO_PENDENTE,
+    BoletoLiberacaoSolicitacao,
+    BoletoPool,
+    BoletoPoolVinculo,
+)
 from app.models.cliente_saas import ClienteSaaS
 from app.schemas.saas_boleto_cloud import (
     BoletoCloudRead,
     BoletoCloudTestarResultado,
     BoletoCloudUpsert,
+    BoletoLiberacaoConcluir,
+    BoletoLiberacaoLista,
+    BoletoLiberacaoRead,
     BoletoPoolLista,
     BoletoPoolRead,
     BoletoPoolUpsert,
@@ -51,6 +61,7 @@ def pool_para_read(db: Session, row: BoletoPool) -> BoletoPoolRead:
         notas=row.notas,
         ativo=bool(row.ativo),
         tem_api_key=bool((row.api_key_cifrada or "").strip()),
+        tem_conta_token=bool((row.conta_token_cifrado or "").strip()),
         clientes_vinculados=vinculados,
         created_at=row.created_at,
         updated_at=row.updated_at,
@@ -89,6 +100,9 @@ def criar_pool(db: Session, data: BoletoPoolUpsert) -> BoletoPoolRead:
     api_key = (data.api_key or "").strip()
     if api_key:
         row.api_key_cifrada = encrypt_str(api_key)
+    conta_token = (data.conta_token or "").strip()
+    if conta_token:
+        row.conta_token_cifrado = encrypt_str(conta_token)
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -113,6 +127,9 @@ def atualizar_pool(db: Session, pool_id: int, data: BoletoPoolUpsert) -> BoletoP
     api_key = (data.api_key or "").strip()
     if api_key:
         row.api_key_cifrada = encrypt_str(api_key)
+    conta_token = (data.conta_token or "").strip()
+    if conta_token:
+        row.conta_token_cifrado = encrypt_str(conta_token)
     db.commit()
     db.refresh(row)
     return pool_para_read(db, row)
@@ -260,12 +277,16 @@ def vincular_cliente(db: Session, cliente_saas_id: int, data: BoletoVinculoCreat
 
         if (pool.api_key_cifrada or "").strip():
             api_key = decrypt_str(pool.api_key_cifrada)
+            conta_token = None
+            if (pool.conta_token_cifrado or "").strip():
+                conta_token = decrypt_str(pool.conta_token_cifrado)
             aplicar_espelho_pool(
                 db,
                 api_key=api_key,
                 api_base_url=pool.api_base_url or BOLETO_CLOUD_URL_SANDBOX,
                 pool_id=pool.id,
                 pool_apelido=pool.apelido,
+                conta_token=conta_token,
             )
     except Exception as e:
         logger.info("boleto_espelho_apos_vinculo_falhou: %s", type(e).__name__)
@@ -307,12 +328,19 @@ def obter_credencial_emissao(db: Session, cliente: ClienteSaaS) -> dict:
         api_key = decrypt_str(pool.api_key_cifrada)
     except ValueError as e:
         raise HTTPException(status_code=500, detail="API Key do pool ilegível.") from e
+    conta_token = None
+    if (pool.conta_token_cifrado or "").strip():
+        try:
+            conta_token = decrypt_str(pool.conta_token_cifrado)
+        except ValueError as e:
+            raise HTTPException(status_code=500, detail="Token de emissão do pool ilegível.") from e
     return {
         "api_key": api_key,
         "api_base_url": pool.api_base_url or BOLETO_CLOUD_URL_SANDBOX,
         "provedor": "boleto_cloud",
         "pool_id": pool.id,
         "pool_apelido": pool.apelido,
+        "conta_token": conta_token,
     }
 
 
@@ -375,3 +403,136 @@ def testar_conexao(db: Session, client: httpx.Client | None = None) -> BoletoClo
     if not row:
         raise HTTPException(status_code=404, detail="Credencial Boleto Cloud ainda não cadastrada.")
     return testar_pool(db, row.id, client=client)
+
+
+# --- Liberação operacional (cliente solicita → Ops cadastra no BC) ---
+
+
+def _liberacao_to_read(row: BoletoLiberacaoSolicitacao) -> BoletoLiberacaoRead:
+    cliente = getattr(row, "cliente", None)
+    pool = getattr(row, "pool", None)
+    return BoletoLiberacaoRead(
+        id=row.id,
+        cliente_saas_id=row.cliente_saas_id,
+        cliente_nome=cliente.nome if cliente else None,
+        cliente_slug=cliente.slug if cliente else None,
+        conta_id_origem=row.conta_id_origem,
+        status=row.status,
+        snapshot=row.snapshot_json if isinstance(row.snapshot_json, dict) else None,
+        pool_id=row.pool_id,
+        pool_apelido=pool.apelido if pool else None,
+        notas=row.notas,
+        solicitado_em=row.solicitado_em,
+        concluido_em=row.concluido_em,
+        created_at=row.created_at,
+    )
+
+
+def upsert_liberacao_solicitacao(
+    db: Session,
+    *,
+    cliente: ClienteSaaS,
+    conta_id_origem: int,
+    snapshot: dict,
+) -> BoletoLiberacaoRead:
+    row = (
+        db.query(BoletoLiberacaoSolicitacao)
+        .filter(
+            BoletoLiberacaoSolicitacao.cliente_saas_id == cliente.id,
+            BoletoLiberacaoSolicitacao.conta_id_origem == conta_id_origem,
+            BoletoLiberacaoSolicitacao.status == SOLICITACAO_PENDENTE,
+        )
+        .order_by(BoletoLiberacaoSolicitacao.id.desc())
+        .first()
+    )
+    agora = _agora()
+    if row is None:
+        row = BoletoLiberacaoSolicitacao(
+            cliente_saas_id=cliente.id,
+            conta_id_origem=conta_id_origem,
+            status=SOLICITACAO_PENDENTE,
+            snapshot_json=snapshot,
+            solicitado_em=agora,
+        )
+        db.add(row)
+    else:
+        row.snapshot_json = snapshot
+        row.solicitado_em = agora
+    db.flush()
+    _ = row.cliente
+    _ = row.pool
+    return _liberacao_to_read(row)
+
+
+def listar_liberacoes(
+    db: Session,
+    *,
+    status_filtro: str | None = "pendente",
+    cliente_saas_id: int | None = None,
+) -> BoletoLiberacaoLista:
+    q = db.query(BoletoLiberacaoSolicitacao)
+    if status_filtro:
+        q = q.filter(BoletoLiberacaoSolicitacao.status == status_filtro)
+    if cliente_saas_id is not None:
+        q = q.filter(BoletoLiberacaoSolicitacao.cliente_saas_id == cliente_saas_id)
+    rows = q.order_by(BoletoLiberacaoSolicitacao.solicitado_em.desc()).limit(100).all()
+    for r in rows:
+        _ = r.cliente
+        _ = r.pool
+    items = [_liberacao_to_read(r) for r in rows]
+    return BoletoLiberacaoLista(items=items, total=len(items))
+
+
+def obter_liberacao(db: Session, liberacao_id: int) -> BoletoLiberacaoSolicitacao:
+    row = (
+        db.query(BoletoLiberacaoSolicitacao)
+        .filter(BoletoLiberacaoSolicitacao.id == liberacao_id)
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Solicitação de liberação não encontrada.")
+    return row
+
+
+def concluir_liberacao(
+    db: Session,
+    liberacao_id: int,
+    data: BoletoLiberacaoConcluir,
+) -> BoletoLiberacaoRead:
+    row = obter_liberacao(db, liberacao_id)
+    if row.status != SOLICITACAO_PENDENTE:
+        raise HTTPException(status_code=400, detail="Esta solicitação já foi encerrada.")
+
+    pool = obter_pool(db, data.pool_id)
+    if not pool.ativo:
+        raise HTTPException(status_code=400, detail="Escolha um pool ativo.")
+
+    token = (data.conta_token or "").strip()
+    if token:
+        pool.conta_token_cifrado = encrypt_str(token)
+    elif not (pool.conta_token_cifrado or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Informe o token de emissão ou cadastre-o antes no pool.",
+        )
+
+    cliente_id = row.cliente_saas_id
+    notas = (data.notas or "").strip() or None
+    row.pool_id = pool.id
+    row.status = SOLICITACAO_CONCLUIDA
+    row.concluido_em = _agora()
+    if notas:
+        row.notas = notas
+    db.flush()
+
+    # Vincular espelha API Key + token (faz commit próprio).
+    vincular_cliente(
+        db,
+        cliente_id,
+        BoletoVinculoCreate(pool_id=pool.id, encerrar_anterior=True),
+    )
+
+    row = obter_liberacao(db, liberacao_id)
+    _ = row.cliente
+    _ = row.pool
+    return _liberacao_to_read(row)

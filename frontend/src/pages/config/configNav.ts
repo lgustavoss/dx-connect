@@ -168,14 +168,14 @@ export const CONFIG_GROUPS: ConfigNavGroup[] = [
       {
         slug: 'faturamento',
         label: 'Faturamento',
-        hint: 'Dia de vencimento, gatilho de início da mensalidade e primeira fatura proporcional.',
-        keywords: ['faturamento', 'vencimento', 'mensalidade', 'proporcional', 'setup'],
+        hint: 'Vencimento, início da mensalidade, proporcional e encargos do boleto (multa, juros, desconto).',
+        keywords: ['faturamento', 'vencimento', 'mensalidade', 'proporcional', 'multa', 'juros', 'desconto'],
       },
       {
         slug: 'contas-bancarias',
         label: 'Contas bancárias',
-        hint: 'Conta cedente e token do Boleto Cloud para emissão de boletos nesta instância.',
-        keywords: ['boleto', 'conta', 'banco', 'cedente', 'token'],
+        hint: 'Cadastre agência, conta e carteira e solicite a liberação. A equipe DeskRudder configura a emissão — sem acessar o portal do provedor.',
+        keywords: ['boleto', 'conta', 'banco', 'cedente', 'agência', 'carteira'],
       },
     ],
   },

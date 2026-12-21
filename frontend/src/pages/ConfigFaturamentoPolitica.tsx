@@ -51,6 +51,10 @@ export function ConfigFaturamentoPolitica({ embedded = false }: { embedded?: boo
   const [gatilho, setGatilho] = useState<Faturamento.GatilhoFaturamento>('data_inicio')
   const [gatilhoDias, setGatilhoDias] = useState('0')
   const [proporcional, setProporcional] = useState(false)
+  const [multaPct, setMultaPct] = useState('')
+  const [jurosMesPct, setJurosMesPct] = useState('')
+  const [descontoPct, setDescontoPct] = useState('')
+  const [descontoDias, setDescontoDias] = useState('0')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [forbidden, setForbidden] = useState(false)
@@ -66,6 +70,16 @@ export function ConfigFaturamentoPolitica({ embedded = false }: { embedded?: boo
         setGatilho(pol.gatilho)
         setGatilhoDias(String(pol.gatilho_dias ?? 0))
         setProporcional(Boolean(pol.proporcional_primeira_fatura))
+        setMultaPct(pol.boleto_multa_percentual != null ? String(pol.boleto_multa_percentual) : '')
+        setJurosMesPct(
+          pol.boleto_juros_mes_percentual != null ? String(pol.boleto_juros_mes_percentual) : '',
+        )
+        setDescontoPct(
+          pol.boleto_desconto_percentual != null ? String(pol.boleto_desconto_percentual) : '',
+        )
+        setDescontoDias(
+          pol.boleto_desconto_dias_antes != null ? String(pol.boleto_desconto_dias_antes) : '0',
+        )
       })
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 403) {
@@ -81,6 +95,17 @@ export function ConfigFaturamentoPolitica({ embedded = false }: { embedded?: boo
     load()
   }, [load])
 
+  function parsePctOpcional(raw: string, label: string): number | null | undefined {
+    const t = raw.trim().replace(',', '.')
+    if (!t) return null
+    const n = Number(t)
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      toast.showWarning(`${label} deve ficar entre 0 e 100.`)
+      return undefined
+    }
+    return n
+  }
+
   async function salvar() {
     const diaNum = Number(dia)
     if (!Number.isInteger(diaNum) || diaNum < 1 || diaNum > 28) {
@@ -92,6 +117,17 @@ export function ConfigFaturamentoPolitica({ embedded = false }: { embedded?: boo
       toast.showWarning('Os dias do gatilho devem ficar entre 0 e 365.')
       return
     }
+    const multa = parsePctOpcional(multaPct, 'A multa')
+    if (multa === undefined) return
+    const juros = parsePctOpcional(jurosMesPct, 'Os juros')
+    if (juros === undefined) return
+    const desconto = parsePctOpcional(descontoPct, 'O desconto')
+    if (desconto === undefined) return
+    const descontoDiasNum = Number(descontoDias || 0)
+    if (!Number.isInteger(descontoDiasNum) || descontoDiasNum < 0 || descontoDiasNum > 90) {
+      toast.showWarning('Os dias do desconto devem ficar entre 0 e 90.')
+      return
+    }
     setSaving(true)
     try {
       const atual = await faturamento.politica.patch({
@@ -99,9 +135,13 @@ export function ConfigFaturamentoPolitica({ embedded = false }: { embedded?: boo
         gatilho,
         gatilho_dias: diasNum,
         proporcional_primeira_fatura: proporcional,
+        boleto_multa_percentual: multa,
+        boleto_juros_mes_percentual: juros,
+        boleto_desconto_percentual: desconto,
+        boleto_desconto_dias_antes: desconto == null ? null : descontoDiasNum,
       })
       setPolitica(atual)
-      toast.showSuccess('Política de faturamento salva. As próximas faturas já usam esta regra.')
+      toast.showSuccess('Política de faturamento salva. As próximas faturas e boletos já usam esta regra.')
     } catch (err) {
       toast.showWarning(mensagemFalhaParaToast(err, 'Não foi possível salvar a política.'))
     } finally {
@@ -118,7 +158,7 @@ export function ConfigFaturamentoPolitica({ embedded = false }: { embedded?: boo
       forbidden={forbidden}
       denied={<SemPermissao title="Só administradores alteram a política de faturamento." />}
       title="Faturamento"
-      subtitle="Como a mensalidade nasce e vence nesta instância. Vale para o job e para a geração manual."
+      subtitle="Como a mensalidade nasce e vence, e os encargos padrão dos boletos nesta instância."
       actions={
         podeEditar ? (
           <Button onClick={() => void salvar()} disabled={saving || loading} loading={saving}>
@@ -128,7 +168,7 @@ export function ConfigFaturamentoPolitica({ embedded = false }: { embedded?: boo
       }
     >
       {loading ? (
-        <p className="text-sm text-slate-500">A carregar…</p>
+        <p className="text-sm text-slate-500">Carregando…</p>
       ) : (
         <div className="space-y-4">
           <Card className="space-y-4">
@@ -196,25 +236,60 @@ export function ConfigFaturamentoPolitica({ embedded = false }: { embedded?: boo
             </p>
           </Card>
 
-          <Card className="space-y-2">
-            <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-              Perfis de exemplo
-            </p>
-            <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600 dark:text-slate-300">
-              <li>
-                <strong>Padrão DeskRudder</strong> — vencimento dia 10, mensalidade na data de início do contrato,
-                primeira fatura com valor cheio.
-              </li>
-              <li>
-                <strong>Duplex</strong> — vencimento dia 10, mensalidade 30 dias após a primeira venda no PDV,
-                primeira fatura proporcional até o próximo dia 10.
-              </li>
-            </ul>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              O contrato pode sobrescrever a data de início e o dia de vencimento na aba de cobrança do contrato
-              (negociação).
-            </p>
+          <Card className="space-y-4">
+            <div>
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                Encargos do boleto
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Aplicados ao gerar o boleto. Em branco, o sistema não sobrescreve o padrão da conta no
+                provedor. Juros são informados ao mês e convertidos para taxa diária na emissão.
+              </p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Multa após vencimento (%)"
+                value={multaPct}
+                onChange={(e) => setMultaPct(e.target.value)}
+                disabled={!podeEditar}
+                inputMode="decimal"
+                placeholder="Ex.: 2"
+                hint="Percentual único cobrado em atraso (ex.: 2%)."
+              />
+              <Input
+                label="Juros ao mês (%)"
+                value={jurosMesPct}
+                onChange={(e) => setJurosMesPct(e.target.value)}
+                disabled={!podeEditar}
+                inputMode="decimal"
+                placeholder="Ex.: 1"
+                hint="Ex.: 1% a.m. ≈ 0,0333% ao dia no boleto."
+              />
+              <Input
+                label="Desconto por antecipação (%)"
+                value={descontoPct}
+                onChange={(e) => setDescontoPct(e.target.value)}
+                disabled={!podeEditar}
+                inputMode="decimal"
+                placeholder="Ex.: 5"
+                hint="Desconto se pagar até o prazo abaixo."
+              />
+              <Input
+                label="Desconto válido até (dias antes)"
+                type="number"
+                min={0}
+                max={90}
+                value={descontoDias}
+                onChange={(e) => setDescontoDias(e.target.value)}
+                disabled={!podeEditar || !descontoPct.trim()}
+                hint="0 = até o vencimento; 5 = até 5 dias antes."
+              />
+            </div>
           </Card>
+
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Um contrato pode sobrescrever a data de início e o dia de vencimento na aba de cobrança (negociação).
+          </p>
 
           {politica ? (
             <p className="text-xs text-slate-400 dark:text-slate-500">

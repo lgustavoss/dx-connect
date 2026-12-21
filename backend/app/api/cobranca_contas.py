@@ -79,3 +79,50 @@ def desativar(
     )
     db.commit()
     return row
+
+
+@router.post("/{conta_id}/solicitar-liberacao", response_model=CobrancaContaRead)
+def solicitar_liberacao(
+    conta_id: int,
+    db: Session = Depends(get_db),
+    atendente: Atendente = Depends(exigir_permissao("faturamento.politica")),
+):
+    """Cliente pede ao Ops para cadastrar a conta no Boleto Cloud e liberar o token."""
+    row = svc.solicitar_liberacao(db, conta_id)
+    registrar_audit(
+        db,
+        "cobranca_conta_bancaria",
+        row.id,
+        "update",
+        atendente.id,
+        payload={
+            "acao": "solicitar_liberacao",
+            "liberacao_status": row.liberacao_status,
+        },
+    )
+    db.commit()
+    return row
+
+
+@router.post("/{conta_id}/verificar-liberacao", response_model=CobrancaContaRead)
+def verificar_liberacao(
+    conta_id: int,
+    db: Session = Depends(get_db),
+    atendente: Atendente = Depends(exigir_permissao("faturamento.politica")),
+):
+    """Confere se o token do pool já chegou à instância e atualiza o status."""
+    row = svc.verificar_liberacao(db, conta_id)
+    registrar_audit(
+        db,
+        "cobranca_conta_bancaria",
+        row.id,
+        "update",
+        atendente.id,
+        payload={
+            "acao": "verificar_liberacao",
+            "liberacao_status": row.liberacao_status,
+            "emissao_pronta": row.emissao_pronta,
+        },
+    )
+    db.commit()
+    return row

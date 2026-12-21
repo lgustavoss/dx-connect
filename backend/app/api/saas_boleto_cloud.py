@@ -14,6 +14,9 @@ from app.schemas.saas_boleto_cloud import (
     BoletoCloudTestarResultado,
     BoletoCloudUpsert,
     BoletoEmissaoCredencial,
+    BoletoLiberacaoConcluir,
+    BoletoLiberacaoLista,
+    BoletoLiberacaoRead,
     BoletoPoolLista,
     BoletoPoolRead,
     BoletoPoolUpsert,
@@ -125,6 +128,30 @@ def emissao_credencial(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Não autorizado")
     cliente = ingest.autenticar_ingest_por_token(db, token)
     return svc.obter_credencial_emissao(db, cliente)
+
+
+@router.get("/liberacoes", response_model=BoletoLiberacaoLista)
+def listar_liberacoes(
+    status: str | None = "pendente",
+    cliente_saas_id: int | None = None,
+    db: Session = Depends(get_db),
+    _: None = Depends(exigir_saas_control_plane),
+    __: Atendente = Depends(exigir_saas_ops),
+):
+    """Fila Ops: contas bancárias enviadas pelas instâncias para cadastro no BC."""
+    return svc.listar_liberacoes(db, status_filtro=status, cliente_saas_id=cliente_saas_id)
+
+
+@router.post("/liberacoes/{liberacao_id}/concluir", response_model=BoletoLiberacaoRead)
+def concluir_liberacao(
+    liberacao_id: int,
+    body: BoletoLiberacaoConcluir,
+    db: Session = Depends(get_db),
+    _: None = Depends(exigir_saas_control_plane),
+    __: Atendente = Depends(exigir_saas_ops),
+):
+    """Ops cola o token (se preciso), vincula o pool e marca a liberação como pronta."""
+    return svc.concluir_liberacao(db, liberacao_id, body)
 
 
 # --- Compatibilidade piloto ---

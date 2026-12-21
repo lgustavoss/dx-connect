@@ -83,6 +83,16 @@ const icons: Record<string, React.ReactNode> = {
       />
     </svg>
   ),
+  financeiro: (
+    <svg className="size-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+      />
+    </svg>
+  ),
   saas: (
     <svg className="size-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
       <path
@@ -369,12 +379,32 @@ const navStructure: NavItem[] = [
     ],
   },
   {
-    type: 'link',
-    to: '/faturamento',
-    label: 'Faturamento',
-    icon: 'auditoria',
-    permissoesAlguma: ['faturamento.ver'],
+    type: 'group',
+    id: 'financeiro',
+    label: 'Financeiro',
+    icon: 'financeiro',
     financeiroOuAdmin: true,
+    permissoesAlguma: ['faturamento.ver'],
+    extraActivePrefixes: ['/faturamento', '/painel-financeiro'],
+    children: [
+      {
+        to: '/painel-financeiro',
+        label: 'Painel financeiro',
+        icon: 'dashboard',
+        permissoesAlguma: ['faturamento.ver'],
+        financeiroOuAdmin: true,
+        activePrefix: '/painel-financeiro',
+      },
+      {
+        to: '/faturamento',
+        label: 'Faturamento',
+        icon: 'auditoria',
+        permissoesAlguma: ['faturamento.ver'],
+        financeiroOuAdmin: true,
+        activePrefix: '/faturamento',
+      },
+      // Próximos: A receber e A pagar em rotas próprias.
+    ],
   },
   {
     type: 'group',

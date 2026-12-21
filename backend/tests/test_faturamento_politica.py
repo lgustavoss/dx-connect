@@ -94,6 +94,10 @@ def test_politica_padrao_e_perfil_atual_continua_igual(client, auth_headers):
         "gatilho": "data_inicio",
         "gatilho_dias": 0,
         "proporcional_primeira_fatura": False,
+        "boleto_multa_percentual": None,
+        "boleto_juros_mes_percentual": None,
+        "boleto_desconto_percentual": None,
+        "boleto_desconto_dias_antes": None,
     }
     assert client.get("/v1/faturamento/politica", headers=h_com).status_code == 403
 
@@ -116,6 +120,34 @@ def test_politica_padrao_e_perfil_atual_continua_igual(client, auth_headers):
     fatura = next(f for f in faturas if f["contrato_id"] == cid)
     assert fatura["vencimento"] == vencimento_da_competencia(comp).isoformat()
     assert fatura["valor"] == "900.00"
+
+
+def test_patch_politica_encargos_boleto(client, auth_headers):
+    h_admin = auth_headers["admin"]
+    h_fin = auth_headers["a2"]
+    ok = _patch_politica(
+        client,
+        h_admin,
+        boleto_multa_percentual="2.00",
+        boleto_juros_mes_percentual="1.00",
+        boleto_desconto_percentual="5.00",
+        boleto_desconto_dias_antes=5,
+    )
+    assert ok["boleto_multa_percentual"] in ("2.00", "2.0", 2, 2.0) or float(ok["boleto_multa_percentual"]) == 2.0
+    assert float(ok["boleto_juros_mes_percentual"]) == 1.0
+    assert float(ok["boleto_desconto_percentual"]) == 5.0
+    assert ok["boleto_desconto_dias_antes"] == 5
+    pol = client.get("/v1/faturamento/politica", headers=h_fin).json()
+    assert float(pol["boleto_multa_percentual"]) == 2.0
+    limpa = _patch_politica(
+        client,
+        h_admin,
+        boleto_multa_percentual=None,
+        boleto_juros_mes_percentual=None,
+        boleto_desconto_percentual=None,
+        boleto_desconto_dias_antes=None,
+    )
+    assert limpa["boleto_multa_percentual"] is None
 
 
 def test_patch_politica_admin_apenas_e_validacao(client, auth_headers):

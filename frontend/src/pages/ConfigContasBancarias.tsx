@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, cobrancaContas, type CobrancaContas } from '../api/client'
+import { Link } from 'react-router-dom'
+import { ApiError, cobrancaContas, systemSettings, type CobrancaContas, type SystemSettings } from '../api/client'
 import { mensagemFalhaParaToast } from '../api/errorMessage'
 import { ConfigListPageShell } from '../components/config/ConfigListPageShell'
+import { BancoSelect } from '../components/ui/BancoSelect'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
-import { IconEye, IconEyeOff } from '../components/ui/IconEye'
 import { Input } from '../components/ui/Input'
 import { useToast } from '../components/ui/Toast'
 import { useAuth } from '../contexts/AuthContext'
@@ -21,13 +22,10 @@ type FormState = {
   conta: string
   contaDv: string
   carteira: string
-  titularNome: string
-  titularDocumento: string
+  sequencialNossoNumero: string
   ativo: boolean
   padrao: boolean
   notas: string
-  token: string
-  temToken: boolean
 }
 
 const FORM_VAZIO: FormState = {
@@ -40,13 +38,10 @@ const FORM_VAZIO: FormState = {
   conta: '',
   contaDv: '',
   carteira: '',
-  titularNome: '',
-  titularDocumento: '',
+  sequencialNossoNumero: '',
   ativo: true,
   padrao: false,
   notas: '',
-  token: '',
-  temToken: false,
 }
 
 function contaParaForm(c: CobrancaContas.Conta): FormState {
@@ -60,13 +55,10 @@ function contaParaForm(c: CobrancaContas.Conta): FormState {
     conta: c.conta || '',
     contaDv: c.conta_dv || '',
     carteira: c.carteira || '',
-    titularNome: c.titular_nome || '',
-    titularDocumento: c.titular_documento || '',
+    sequencialNossoNumero: c.sequencial_nosso_numero || '',
     ativo: c.ativo,
     padrao: c.padrao,
     notas: c.notas || '',
-    token: '',
-    temToken: c.tem_token,
   }
 }
 
@@ -81,14 +73,19 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
   const [forbidden, setForbidden] = useState(false)
   const [form, setForm] = useState<FormState>(FORM_VAZIO)
   const [editando, setEditando] = useState(false)
-  const [mostrarToken, setMostrarToken] = useState(false)
+  const [empresa, setEmpresa] = useState<SystemSettings.EmpresaSistema | null>(null)
+
+  const [emissaoPronta, setEmissaoPronta] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
     setForbidden(false)
     cobrancaContas
       .listar()
-      .then((lista) => setItems(lista.items))
+      .then((lista) => {
+        setItems(lista.items)
+        setEmissaoPronta(Boolean(lista.emissao_pronta))
+      })
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 403) {
           setForbidden(true)
@@ -103,32 +100,32 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
     load()
   }, [load])
 
+  useEffect(() => {
+    systemSettings
+      .getEmpresaSistema()
+      .then(setEmpresa)
+      .catch(() => setEmpresa(null))
+  }, [])
+
   function abrirNovo() {
     setForm(FORM_VAZIO)
     setEditando(true)
-    setMostrarToken(false)
   }
 
   function abrirEdicao(c: CobrancaContas.Conta) {
     setForm(contaParaForm(c))
     setEditando(true)
-    setMostrarToken(false)
   }
 
   function fecharForm() {
     setEditando(false)
     setForm(FORM_VAZIO)
-    setMostrarToken(false)
   }
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault()
     if (!form.apelido.trim()) {
       toast.showWarning('Informe o apelido da conta.')
-      return
-    }
-    if (form.id == null && !form.token.trim()) {
-      toast.showWarning('Informe o token do Boleto Cloud no primeiro cadastro.')
       return
     }
     const body: CobrancaContas.Upsert = {
@@ -140,12 +137,10 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
       conta: form.conta.trim() || null,
       conta_dv: form.contaDv.trim() || null,
       carteira: form.carteira.trim() || null,
-      titular_nome: form.titularNome.trim() || null,
-      titular_documento: form.titularDocumento.trim() || null,
+      sequencial_nosso_numero: form.sequencialNossoNumero.trim() || null,
       ativo: form.ativo,
       padrao: form.padrao,
       notas: form.notas.trim() || null,
-      boleto_cloud_token: form.token.trim() || null,
     }
     setBusy(true)
     try {
@@ -180,13 +175,50 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
     }
   }
 
+  async function solicitarLiberacao(id: number) {
+    setBusy(true)
+    try {
+      const row = await cobrancaContas.solicitarLiberacao(id)
+      if (row.liberacao_status === 'pronta' || row.emissao_pronta) {
+        toast.showSuccess('Emissão já está liberada nesta instalação.')
+      } else {
+        toast.showSuccess('Solicitação enviada. A equipe DeskRudder configura a emissão.')
+      }
+      load()
+    } catch (err) {
+      toast.showWarning(mensagemFalhaParaToast(err, 'Não foi possível solicitar a liberação.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function verificarLiberacao(id: number) {
+    setBusy(true)
+    try {
+      const row = await cobrancaContas.verificarLiberacao(id)
+      if (row.emissao_pronta || row.liberacao_status === 'pronta') {
+        toast.showSuccess('Liberação confirmada — já é possível gerar boletos.')
+      } else {
+        toast.showWarning('Ainda aguardando a configuração no painel Ops.')
+      }
+      load()
+    } catch (err) {
+      toast.showWarning(mensagemFalhaParaToast(err, 'Não foi possível verificar a liberação.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const cedenteNome = empresa?.razao_social || empresa?.nome || null
+  const cedenteDoc = empresa?.cnpj || null
+
   return (
     <ConfigListPageShell
       embedded={embedded}
       forbidden={forbidden}
       denied={<SemPermissao title="Só quem gerencia faturamento altera as contas bancárias." />}
       title="Contas bancárias"
-      subtitle="Dados do cedente e token da conta no Boleto Cloud. Usados na emissão de boletos desta instância."
+      subtitle="Cadastre agência, conta e carteira. A liberação para emitir boletos é feita pela equipe DeskRudder — você não precisa acessar o portal do provedor."
       actions={
         podeEditar ? (
           <Button type="button" onClick={abrirNovo} disabled={editando || busy}>
@@ -196,25 +228,61 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
       }
     >
       <div className="space-y-4">
+        <Card title="Cedente da emissão">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Boletos saem no nome e CNPJ cadastrados em{' '}
+            <Link
+              to="/configuracoes/empresa/empresa"
+              className="font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+            >
+              Configurações → Empresa
+            </Link>
+            . Não é possível emitir em nome de outra empresa.
+          </p>
+          {cedenteNome || cedenteDoc ? (
+            <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Razão social</dt>
+                <dd className="mt-0.5 text-sm text-slate-900 dark:text-slate-100">{cedenteNome || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">CNPJ</dt>
+                <dd className="mt-0.5 text-sm tabular-nums text-slate-900 dark:text-slate-100">
+                  {cedenteDoc || '—'}
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="mt-3 text-xs text-amber-800 dark:text-amber-200">
+              Complete os dados da empresa da instalação antes de emitir boletos.
+            </p>
+          )}
+          <p className="mt-3 text-xs text-slate-500">
+            {emissaoPronta
+              ? 'Emissão liberada nesta instalação.'
+              : 'Depois de salvar a conta, use «Solicitar liberação» para a equipe DeskRudder concluir o cadastro.'}
+          </p>
+        </Card>
+
         <Card title="Contas cadastradas">
           {loading ? (
             <p className="text-sm text-slate-500">Carregando…</p>
           ) : items.length === 0 && !editando ? (
             <p className="text-sm text-slate-500">
-              Nenhuma conta ainda. Cadastre a conta bancária e o token gerado no Boleto Cloud.
+              Nenhuma conta ainda. Cadastre agência, conta e carteira e solicite a liberação.
             </p>
           ) : (
             <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-              {items.map((c) => (
+              {items.map((c) => {
+                const status = c.liberacao_status || 'rascunho'
+                return (
                 <li
                   key={c.id}
                   className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-slate-900 dark:text-slate-50">
-                        {c.apelido}
-                      </span>
+                      <span className="font-medium text-slate-900 dark:text-slate-50">{c.apelido}</span>
                       {c.padrao ? (
                         <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
                           Padrão
@@ -233,12 +301,18 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
                       <span
                         className={[
                           'rounded-full px-2 py-0.5 text-xs font-semibold',
-                          c.tem_token
+                          status === 'pronta'
                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
-                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
+                            : status === 'aguardando_ops'
+                              ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100'
+                              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
                         ].join(' ')}
                       >
-                        {c.tem_token ? 'Token OK' : 'Token pendente'}
+                        {status === 'pronta'
+                          ? 'Pronta para emitir'
+                          : status === 'aguardando_ops'
+                            ? 'Aguardando liberação'
+                            : 'Rascunho'}
                       </span>
                     </div>
                     <p className="text-xs text-slate-500">
@@ -257,6 +331,35 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
                       >
                         Editar
                       </Button>
+                      {c.ativo && status === 'rascunho' ? (
+                        <Button
+                          type="button"
+                          disabled={editando || busy}
+                          onClick={() => void solicitarLiberacao(c.id)}
+                        >
+                          Solicitar liberação
+                        </Button>
+                      ) : null}
+                      {c.ativo && status === 'aguardando_ops' ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={editando || busy}
+                            onClick={() => void verificarLiberacao(c.id)}
+                          >
+                            Verificar liberação
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={editando || busy}
+                            onClick={() => void solicitarLiberacao(c.id)}
+                          >
+                            Reenviar dados
+                          </Button>
+                        </>
+                      ) : null}
                       {c.ativo ? (
                         <Button
                           type="button"
@@ -270,7 +373,7 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
                     </div>
                   ) : null}
                 </li>
-              ))}
+              )})}
             </ul>
           )}
         </Card>
@@ -285,20 +388,19 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
                   onChange={(e) => setForm((f) => ({ ...f, apelido: e.target.value }))}
                   required
                   autoComplete="off"
+                  hint="Nome interno para identificar esta conta (ex.: Conta principal)."
                 />
               </div>
-              <Input
-                label="Código do banco"
-                value={form.bancoCodigo}
-                onChange={(e) => setForm((f) => ({ ...f, bancoCodigo: e.target.value }))}
-                autoComplete="off"
-              />
-              <Input
-                label="Nome do banco"
-                value={form.bancoNome}
-                onChange={(e) => setForm((f) => ({ ...f, bancoNome: e.target.value }))}
-                autoComplete="off"
-              />
+              <div className="sm:col-span-2">
+                <BancoSelect
+                  codigo={form.bancoCodigo}
+                  nome={form.bancoNome}
+                  onChange={({ codigo, nome }) =>
+                    setForm((f) => ({ ...f, bancoCodigo: codigo, bancoNome: nome }))
+                  }
+                  hint="Digite o nome ou o número (ex.: 001 — Banco do Brasil)."
+                />
+              </div>
               <Input
                 label="Agência"
                 value={form.agencia}
@@ -306,10 +408,11 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
                 autoComplete="off"
               />
               <Input
-                label="DV agência"
+                label="Dígito da agência"
                 value={form.agenciaDv}
                 onChange={(e) => setForm((f) => ({ ...f, agenciaDv: e.target.value }))}
                 autoComplete="off"
+                hint="Deixe em branco se o banco não usa dígito na agência."
               />
               <Input
                 label="Conta"
@@ -318,7 +421,7 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
                 autoComplete="off"
               />
               <Input
-                label="DV conta"
+                label="Dígito da conta"
                 value={form.contaDv}
                 onChange={(e) => setForm((f) => ({ ...f, contaDv: e.target.value }))}
                 autoComplete="off"
@@ -328,50 +431,22 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
                 value={form.carteira}
                 onChange={(e) => setForm((f) => ({ ...f, carteira: e.target.value }))}
                 autoComplete="off"
+                hint="Código da carteira de cobrança contratada com o banco."
               />
               <Input
-                label="Titular"
-                value={form.titularNome}
-                onChange={(e) => setForm((f) => ({ ...f, titularNome: e.target.value }))}
+                label="Sequencial do nosso número"
+                value={form.sequencialNossoNumero}
+                onChange={(e) => setForm((f) => ({ ...f, sequencialNossoNumero: e.target.value }))}
                 autoComplete="off"
-              />
-              <Input
-                label="Documento do titular"
-                value={form.titularDocumento}
-                onChange={(e) => setForm((f) => ({ ...f, titularDocumento: e.target.value }))}
-                autoComplete="off"
+                hint="Número inicial da sequência do nosso número (informado pelo banco)."
               />
               <div className="sm:col-span-2">
                 <Input
-                  label={
-                    form.temToken
-                      ? 'Token Boleto Cloud (deixe em branco para manter)'
-                      : 'Token Boleto Cloud'
-                  }
-                  type={mostrarToken ? 'text' : 'password'}
-                  value={form.token}
-                  onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))}
-                  autoComplete="new-password"
-                  placeholder={form.temToken ? '••••••••' : 'token da conta'}
-                  endAdornment={
-                    <button
-                      type="button"
-                      onClick={() => setMostrarToken((v) => !v)}
-                      className="inline-flex size-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/30 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
-                      aria-label={mostrarToken ? 'Ocultar token' : 'Mostrar token'}
-                      aria-pressed={mostrarToken}
-                    >
-                      {mostrarToken ? <IconEyeOff /> : <IconEye />}
-                    </button>
-                  }
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Input
-                  label="Notas"
+                  label="Observações internas"
                   value={form.notas}
                   onChange={(e) => setForm((f) => ({ ...f, notas: e.target.value }))}
                   autoComplete="off"
+                  hint="Só para a equipe — não aparece no boleto."
                 />
               </div>
               <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
@@ -390,7 +465,7 @@ export function ConfigContasBancarias({ embedded = false }: { embedded?: boolean
                   onChange={(e) => setForm((f) => ({ ...f, padrao: e.target.checked }))}
                   className="size-4 rounded border-slate-300"
                 />
-                Conta padrão para emissão
+                Conta padrão (referência)
               </label>
               <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
                 <Button type="button" variant="secondary" onClick={fecharForm} disabled={busy}>

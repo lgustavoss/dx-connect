@@ -130,6 +130,15 @@ def atualizar_politica(db: Session, data) -> FaturamentoPolitica:
         row.gatilho_dias = int(payload["gatilho_dias"])
     if payload.get("proporcional_primeira_fatura") is not None:
         row.proporcional_primeira_fatura = bool(payload["proporcional_primeira_fatura"])
+    # Encargos do boleto: null limpa (volta ao padrão da conta no provedor).
+    if "boleto_multa_percentual" in payload:
+        row.boleto_multa_percentual = payload["boleto_multa_percentual"]
+    if "boleto_juros_mes_percentual" in payload:
+        row.boleto_juros_mes_percentual = payload["boleto_juros_mes_percentual"]
+    if "boleto_desconto_percentual" in payload:
+        row.boleto_desconto_percentual = payload["boleto_desconto_percentual"]
+    if "boleto_desconto_dias_antes" in payload:
+        row.boleto_desconto_dias_antes = payload["boleto_desconto_dias_antes"]
     db.flush()
     return row
 
@@ -141,6 +150,10 @@ def politica_para_read(db: Session) -> dict:
         "gatilho": row.gatilho or GATILHO_DATA_INICIO,
         "gatilho_dias": int(row.gatilho_dias or 0),
         "proporcional_primeira_fatura": bool(row.proporcional_primeira_fatura),
+        "boleto_multa_percentual": row.boleto_multa_percentual,
+        "boleto_juros_mes_percentual": row.boleto_juros_mes_percentual,
+        "boleto_desconto_percentual": row.boleto_desconto_percentual,
+        "boleto_desconto_dias_antes": row.boleto_desconto_dias_antes,
     }
 
 
@@ -215,9 +228,9 @@ def fatura_tem_boleto(fatura: Fatura | None) -> bool:
 
 def titulo_para_read(db: Session, row: TituloReceber) -> dict:
     fatura = row.fatura
-    contrato = (fatura.contrato if fatura else None) or (
-        db.query(Contrato).filter(Contrato.id == row.contrato_id).first()
-    )
+    contrato = fatura.contrato if fatura else None
+    if contrato is None and row.contrato_id:
+        contrato = db.query(Contrato).filter(Contrato.id == row.contrato_id).first()
     empresa = row.empresa
     if empresa is None and row.empresa_id:
         empresa = db.query(Empresa).filter(Empresa.id == row.empresa_id).first()
@@ -449,7 +462,9 @@ def documentos_completos(row: Fatura) -> bool:
 
 
 def fatura_para_read(db: Session, row: Fatura) -> dict:
-    contrato = row.contrato or db.query(Contrato).filter(Contrato.id == row.contrato_id).first()
+    contrato = row.contrato
+    if contrato is None and row.contrato_id:
+        contrato = db.query(Contrato).filter(Contrato.id == row.contrato_id).first()
     empresa = row.empresa
     if empresa is None and row.empresa_id:
         empresa = db.query(Empresa).filter(Empresa.id == row.empresa_id).first()
@@ -765,6 +780,98 @@ def gerar_fatura_contrato(db: Session, contrato_id: int, competencia: str | None
     return row, True
 
 
+def _preencher_fatura_empresa(
+    db: Session,
+    row: Fatura,
+    empresa: Empresa,
+    competencia: str,
+    valor: Decimal,
+    *,
+    vencimento: date,
+    periodo_inicio: date | None = None,
+    periodo_fim: date | None = None,
+) -> None:
+    """Preenche fatura avulsa sem contrato (#1496) — datas e valor informados pelo financeiro."""
+    row.contrato_id = None
+    row.empresa_id = empresa.id
+    row.competencia = competencia
+    row.valor = Decimal(str(valor)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    row.vencimento = vencimento
+    row.periodo_inicio = periodo_inicio
+    row.periodo_fim = periodo_fim
+    row.emite_nfse = _emite_nfse_empresa(db, empresa.id)
+    row.status = FATURA_AGUARDANDO
+    row.rejeicao_motivo = None
+    row.aprovada_por_id = None
+    row.aprovada_em = None
+    row.gerada_em = datetime.now(timezone.utc)
+    _limpar_documentos(db, row)
+
+
+def gerar_fatura_empresa(
+    db: Session,
+    empresa_id: int,
+    competencia: str | None,
+    valor: Decimal,
+    *,
+    vencimento: date,
+    periodo_inicio: date | None = None,
+    periodo_fim: date | None = None,
+) -> tuple[Fatura, bool]:
+    """Fatura avulsa por empresa, sem contrato no DeskRudder (#1496)."""
+    comp = validar_competencia(competencia)
+    empresa = db.query(Empresa).filter(Empresa.id == empresa_id).first()
+    if not empresa:
+        raise HTTPException(status_code=404, detail="Empresa não encontrada.")
+    if not getattr(empresa, "ativo", True):
+        raise HTTPException(status_code=400, detail="Empresa inativa não gera fatura.")
+    valor_n = Decimal(str(valor))
+    if valor_n <= 0:
+        raise HTTPException(status_code=400, detail="Informe um valor maior que zero.")
+    existente = (
+        db.query(Fatura)
+        .filter(
+            Fatura.contrato_id.is_(None),
+            Fatura.empresa_id == empresa.id,
+            Fatura.competencia == comp,
+        )
+        .first()
+    )
+    if existente:
+        if existente.status == FATURA_APROVADA:
+            raise HTTPException(status_code=400, detail="Já existe fatura aprovada desta competência para a empresa.")
+        if existente.status == FATURA_CANCELADA:
+            raise HTTPException(status_code=400, detail="Fatura desta competência está cancelada.")
+        if existente.status == FATURA_AGUARDANDO:
+            return existente, False
+        _preencher_fatura_empresa(
+            db,
+            existente,
+            empresa,
+            comp,
+            valor_n,
+            vencimento=vencimento,
+            periodo_inicio=periodo_inicio,
+            periodo_fim=periodo_fim,
+        )
+        db.flush()
+        return existente, False
+    row = Fatura()
+    _preencher_fatura_empresa(
+        db,
+        row,
+        empresa,
+        comp,
+        valor_n,
+        vencimento=vencimento,
+        periodo_inicio=periodo_inicio,
+        periodo_fim=periodo_fim,
+    )
+    db.add(row)
+    db.flush()
+    return row, True
+
+
 def gerar_competencia(
     db: Session,
     competencia: str | None,
@@ -823,7 +930,9 @@ def aprovar_fatura(db: Session, row: Fatura, ator: Atendente) -> Fatura:
     row.rejeicao_motivo = None
     db.flush()
     garantir_titulo_da_fatura(db, row)
-    contrato = row.contrato or db.query(Contrato).filter(Contrato.id == row.contrato_id).first()
+    contrato = row.contrato
+    if contrato is None and row.contrato_id:
+        contrato = db.query(Contrato).filter(Contrato.id == row.contrato_id).first()
     if contrato is not None:
         garantir_titulo_setup(db, contrato)
     db.flush()

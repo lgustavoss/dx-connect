@@ -49,13 +49,14 @@ def atualizar_politica(
     atendente: Atendente = Depends(exigir_permissao("faturamento.politica")),
 ):
     svc.atualizar_politica(db, data)
+    payload = data.model_dump(exclude_unset=True, mode="json")
     registrar_audit(
         db,
         "faturamento_politica",
         1,
         "update",
         atendente.id,
-        payload=data.model_dump(exclude_unset=True),
+        payload=payload,
     )
     db.commit()
     return svc.politica_para_read(db)
@@ -99,14 +100,30 @@ def gerar_fatura(
     db: Session = Depends(get_db),
     atendente: Atendente = Depends(exigir_faturamento("faturamento.gerar")),
 ):
-    row, created = svc.gerar_fatura_contrato(db, data.contrato_id, data.competencia)
+    if data.contrato_id is not None:
+        row, created = svc.gerar_fatura_contrato(db, data.contrato_id, data.competencia)
+    else:
+        assert data.empresa_id is not None and data.valor is not None and data.vencimento is not None
+        row, created = svc.gerar_fatura_empresa(
+            db,
+            data.empresa_id,
+            data.competencia,
+            data.valor,
+            vencimento=data.vencimento,
+            periodo_inicio=data.periodo_inicio,
+            periodo_fim=data.periodo_fim,
+        )
     registrar_audit(
         db,
         "faturamento_fatura",
         row.id,
         "create" if created else "update",
         atendente.id,
-        payload={"contrato_id": row.contrato_id, "competencia": row.competencia},
+        payload={
+            "contrato_id": row.contrato_id,
+            "empresa_id": row.empresa_id,
+            "competencia": row.competencia,
+        },
     )
     db.commit()
     response.status_code = 201 if created else 200

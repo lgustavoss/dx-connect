@@ -4,7 +4,8 @@ import { faturamento, type Faturamento } from '../../api/client'
 import { mensagemFalhaParaToast } from '../../api/errorMessage'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
-import { Input, TEXTAREA_FIELD_CLASS } from '../ui/Input'
+import { DateField } from '../ui/DateField'
+import { TEXTAREA_FIELD_CLASS } from '../ui/Input'
 import { useToast } from '../ui/Toast'
 import { useAuth } from '../../contexts/AuthContext'
 import { temPermissao } from '../../lib/permissoes'
@@ -223,7 +224,7 @@ export function TitulosReceber({
             </div>
           ) : null}
           <div className="w-44">
-            <Input label="Pago em" type="date" value={pagoEm} onChange={(e) => setPagoEm(e.target.value)} />
+            <DateField label="Pago em" value={pagoEm} onChange={setPagoEm} allowClear={false} />
           </div>
           {exigeExcecaoSemBoleto ? (
             <div>
@@ -335,7 +336,13 @@ export function TitulosReceber({
                   <tr key={t.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
                     <td className="px-4 py-3">
                       <div className="font-medium text-slate-800 dark:text-slate-100">
-                        {t.razao_social || t.empresa_nome || `Contrato #${t.contrato_id}`}
+                        {t.razao_social ||
+                          t.empresa_nome ||
+                          (t.contrato_id != null
+                            ? `Contrato #${t.contrato_id}`
+                            : t.empresa_id != null
+                              ? `Empresa #${t.empresa_id}`
+                              : '—')}
                       </div>
                       <div className="font-mono text-xs text-slate-500">{t.cnpj || '—'}</div>
                       {t.empresa_id ? (

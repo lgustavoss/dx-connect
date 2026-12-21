@@ -79,16 +79,41 @@ class FaturamentoPolitica(Base):
     gatilho = Column(String(32), nullable=False, default=GATILHO_DATA_INICIO)
     gatilho_dias = Column(Integer, nullable=False, default=0)
     proporcional_primeira_fatura = Column(Boolean, nullable=False, default=False)
+    # Encargos do boleto (sobrescrevem o padrão da conta no provedor, se preenchidos).
+    boleto_multa_percentual = Column(Numeric(5, 2), nullable=True)
+    boleto_juros_mes_percentual = Column(Numeric(5, 2), nullable=True)
+    boleto_desconto_percentual = Column(Numeric(5, 2), nullable=True)
+    # 0 = até o vencimento; N = válido até N dias antes do vencimento.
+    boleto_desconto_dias_antes = Column(Integer, nullable=True)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
 
 
 class Fatura(Base):
     __tablename__ = "faturamento_faturas"
-    __table_args__ = (UniqueConstraint("contrato_id", "competencia", name="uq_faturamento_fatura_contrato_competencia"),)
+    __table_args__ = (
+        # Com contrato: uma fatura por (contrato, competência).
+        Index(
+            "uq_faturamento_fatura_contrato_competencia",
+            "contrato_id",
+            "competencia",
+            unique=True,
+            postgresql_where=text("contrato_id IS NOT NULL"),
+            sqlite_where=text("contrato_id IS NOT NULL"),
+        ),
+        # Sem contrato (#1496): uma fatura avulsa por (empresa, competência).
+        Index(
+            "uq_faturamento_fatura_empresa_competencia_avulsa",
+            "empresa_id",
+            "competencia",
+            unique=True,
+            postgresql_where=text("contrato_id IS NULL AND empresa_id IS NOT NULL"),
+            sqlite_where=text("contrato_id IS NULL AND empresa_id IS NOT NULL"),
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
-    contrato_id = Column(Integer, ForeignKey("comercial_contratos.id", ondelete="RESTRICT"), nullable=False, index=True)
+    contrato_id = Column(Integer, ForeignKey("comercial_contratos.id", ondelete="RESTRICT"), nullable=True, index=True)
     empresa_id = Column(Integer, ForeignKey("empresas.id", ondelete="SET NULL"), nullable=True, index=True)
     competencia = Column(String(7), nullable=False, index=True)  # YYYY-MM
     valor = Column(Numeric(14, 2), nullable=False)
@@ -162,7 +187,7 @@ class TituloReceber(Base):
         nullable=True,
         unique=True,
     )
-    contrato_id = Column(Integer, ForeignKey("comercial_contratos.id", ondelete="RESTRICT"), nullable=False, index=True)
+    contrato_id = Column(Integer, ForeignKey("comercial_contratos.id", ondelete="RESTRICT"), nullable=True, index=True)
     empresa_id = Column(Integer, ForeignKey("empresas.id", ondelete="SET NULL"), nullable=True, index=True)
     tipo = Column(String(20), nullable=False, default=TITULO_TIPO_MENSALIDADE)
     competencia = Column(String(7), nullable=False, index=True)
@@ -197,7 +222,7 @@ PROVEDOR_BOLETO_CLOUD = "boleto_cloud"
 
 
 class FaturamentoCobranca(Base):
-    """Singleton da instância: API Key espelhada do pool Ops (#365 / opção A)."""
+    """Singleton da instância: API Key + token de conta espelhados do pool Ops (#365)."""
 
     __tablename__ = "faturamento_cobranca"
 
@@ -205,6 +230,8 @@ class FaturamentoCobranca(Base):
     provedor = Column(String(40), nullable=False, default=PROVEDOR_BOLETO_CLOUD)
     api_base_url = Column(String(255), nullable=False, default=BOLETO_CLOUD_URL_SANDBOX)
     api_key_cifrada = Column(Text, nullable=True)
+    # Token da conta de emissão no provedor (vem do pool no painel Ops).
+    conta_token_cifrado = Column(Text, nullable=True)
     pool_id_origem = Column(Integer, nullable=True)
     pool_apelido = Column(String(120), nullable=True)
     ativo = Column(Boolean, nullable=False, default=True)

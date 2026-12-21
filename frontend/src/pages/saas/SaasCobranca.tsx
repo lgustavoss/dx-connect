@@ -11,6 +11,7 @@ import { Card } from '../../components/ui/Card'
 import { CarregamentoFalhou } from '../../components/ui/CarregamentoFalhou'
 import { IconEye, IconEyeOff } from '../../components/ui/IconEye'
 import { Input } from '../../components/ui/Input'
+import { Select } from '../../components/ui/Select'
 import { useToast } from '../../components/ui/Toast'
 import { useVoltarAnterior } from '../../hooks/useVoltarAnterior'
 import { SemPermissao } from '../SemPermissao'
@@ -28,6 +29,9 @@ type FormState = {
   ativo: boolean
   apiKey: string
   temApiKey: boolean
+  contaToken: string
+  temContaToken: boolean
+  mostrarContaToken: boolean
 }
 
 const FORM_VAZIO: FormState = {
@@ -40,6 +44,9 @@ const FORM_VAZIO: FormState = {
   ativo: true,
   apiKey: '',
   temApiKey: false,
+  contaToken: '',
+  temContaToken: false,
+  mostrarContaToken: false,
 }
 
 function selo(ok: boolean, labelOk: string, labelOff: string) {
@@ -68,6 +75,9 @@ function poolParaForm(p: SaasBoletoCloud.Pool): FormState {
     ativo: p.ativo,
     apiKey: '',
     temApiKey: p.tem_api_key,
+    contaToken: '',
+    temContaToken: Boolean(p.tem_conta_token),
+    mostrarContaToken: false,
   }
 }
 
@@ -80,18 +90,26 @@ export function SaasCobranca() {
   const [forbidden, setForbidden] = useState(false)
   const [falha, setFalha] = useState<{ titulo: string; detalhe?: string } | null>(null)
   const [pools, setPools] = useState<SaasBoletoCloud.Pool[]>([])
+  const [liberacoes, setLiberacoes] = useState<SaasBoletoCloud.Liberacao[]>([])
   const [form, setForm] = useState<FormState>(FORM_VAZIO)
   const [mostrarKey, setMostrarKey] = useState(false)
   const [editando, setEditando] = useState(false)
+  const [concluirId, setConcluirId] = useState<number | null>(null)
+  const [concluirPoolId, setConcluirPoolId] = useState<number | ''>('')
+  const [concluirToken, setConcluirToken] = useState('')
+  const [mostrarConcluirToken, setMostrarConcluirToken] = useState(false)
 
   const carregar = useCallback(() => {
     setLoading(true)
     setForbidden(false)
     setFalha(null)
-    saasBoletoCloud
-      .listarPools()
-      .then((lista) => {
-        setPools(lista.items)
+    Promise.all([
+      saasBoletoCloud.listarPools(),
+      saasBoletoCloud.listarLiberacoes({ status: 'pendente' }),
+    ])
+      .then(([listaPools, listaLib]) => {
+        setPools(listaPools.items)
+        setLiberacoes(listaLib.items)
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 403) {
@@ -160,6 +178,7 @@ export function SaasCobranca() {
       notas: form.notas.trim() || null,
       ativo: form.ativo,
       api_key: form.apiKey.trim() || null,
+      conta_token: form.contaToken.trim() || null,
     }
     setBusy(true)
     try {
@@ -192,6 +211,47 @@ export function SaasCobranca() {
     }
   }
 
+  function abrirConcluir(lib: SaasBoletoCloud.Liberacao) {
+    setConcluirId(lib.id)
+    const poolAtivo = pools.find((p) => p.ativo) ?? pools[0]
+    setConcluirPoolId(lib.pool_id ?? poolAtivo?.id ?? '')
+    setConcluirToken('')
+    setMostrarConcluirToken(false)
+  }
+
+  async function concluirLiberacao(e: React.FormEvent) {
+    e.preventDefault()
+    if (concluirId == null || concluirPoolId === '') {
+      toast.showError('Escolha o pool que receberá esta conta.')
+      return
+    }
+    setBusy(true)
+    try {
+      await saasBoletoCloud.concluirLiberacao(concluirId, {
+        pool_id: Number(concluirPoolId),
+        conta_token: concluirToken.trim() || null,
+      })
+      toast.showSuccess('Liberação concluída. O cliente já pode verificar e emitir boletos.')
+      setConcluirId(null)
+      setConcluirToken('')
+      carregar()
+    } catch (err) {
+      toast.showError(mensagemFalhaParaToast(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function linhaChecklist(label: string, valor: string | null | undefined) {
+    const texto = (valor || '').trim() || '—'
+    return (
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 py-1.5 last:border-0 dark:border-slate-800">
+        <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
+        <dd className="font-mono text-sm text-slate-900 dark:text-slate-100">{texto}</dd>
+      </div>
+    )
+  }
+
   if (forbidden) {
     return (
       <SemPermissao
@@ -217,6 +277,125 @@ export function SaasCobranca() {
   return (
     <CadastroFormPageShell onVoltar={voltarAnterior}>
       <div className="space-y-4">
+        <Card
+          title="Liberações pendentes"
+          description="O cliente envia os dados bancários pelo DeskRudder. Cadastre a conta no portal do Boleto Cloud, cole o token no pool e marque como liberada."
+        >
+          {loading ? (
+            <p className="text-sm text-slate-500">Carregando…</p>
+          ) : liberacoes.length === 0 ? (
+            <p className="text-sm text-slate-500">Nenhuma solicitação pendente.</p>
+          ) : (
+            <ul className="space-y-4">
+              {liberacoes.map((lib) => {
+                const s = lib.snapshot || {}
+                const agencia = [s.agencia, s.agencia_dv].filter(Boolean).join('-')
+                const conta = [s.conta, s.conta_dv].filter(Boolean).join('-')
+                return (
+                  <li
+                    key={lib.id}
+                    className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"
+                  >
+                    <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="font-medium text-slate-900 dark:text-slate-50">
+                          {lib.cliente_nome || `Cliente #${lib.cliente_saas_id}`}
+                          {lib.cliente_slug ? (
+                            <span className="ml-2 text-sm font-normal text-slate-500">
+                              {lib.cliente_slug}
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Conta #{lib.conta_id_origem}
+                          {s.apelido ? ` · ${s.apelido}` : ''}
+                          {lib.solicitado_em
+                            ? ` · solicitada em ${new Date(lib.solicitado_em).toLocaleString('pt-BR')}`
+                            : ''}
+                        </p>
+                      </div>
+                      {concluirId === lib.id ? null : (
+                        <Button
+                          type="button"
+                          disabled={busy || editando}
+                          onClick={() => abrirConcluir(lib)}
+                        >
+                          Liberar emissão
+                        </Button>
+                      )}
+                    </div>
+                    <dl className="space-y-0">
+                      {linhaChecklist('Cedente', s.cedente_razao_social)}
+                      {linhaChecklist('CNPJ cedente', s.cedente_cnpj)}
+                      {linhaChecklist(
+                        'Banco',
+                        [s.banco_codigo, s.banco_nome].filter(Boolean).join(' — '),
+                      )}
+                      {linhaChecklist('Agência', agencia)}
+                      {linhaChecklist('Conta', conta)}
+                      {linhaChecklist('Carteira', s.carteira)}
+                      {linhaChecklist('Sequencial nosso número', s.sequencial_nosso_numero)}
+                      {s.notas ? linhaChecklist('Observações', s.notas) : null}
+                    </dl>
+                    {concluirId === lib.id ? (
+                      <form
+                        onSubmit={(e) => void concluirLiberacao(e)}
+                        className="mt-4 space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700"
+                      >
+                        <Select
+                          label="Pool"
+                          value={concluirPoolId}
+                          onChange={(v) => setConcluirPoolId(v === '' ? '' : Number(v))}
+                          options={pools.map((p) => ({
+                            value: p.id,
+                            label: `${p.apelido}${p.tem_conta_token ? '' : ' (sem token)'}`,
+                          }))}
+                          includeEmpty
+                          emptyLabel="Escolha o pool"
+                        />
+                        <Input
+                          label="Token de emissão (cole se ainda não estiver no pool)"
+                          type={mostrarConcluirToken ? 'text' : 'password'}
+                          value={concluirToken}
+                          onChange={(e) => setConcluirToken(e.target.value)}
+                          autoComplete="new-password"
+                          placeholder="token gerado no portal do Boleto Cloud"
+                          endAdornment={
+                            <button
+                              type="button"
+                              onClick={() => setMostrarConcluirToken((v) => !v)}
+                              className="inline-flex size-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/30 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                              aria-label={
+                                mostrarConcluirToken ? 'Ocultar token' : 'Mostrar token'
+                              }
+                              aria-pressed={mostrarConcluirToken}
+                            >
+                              {mostrarConcluirToken ? <IconEyeOff /> : <IconEye />}
+                            </button>
+                          }
+                        />
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => setConcluirId(null)}
+                          >
+                            Cancelar
+                          </Button>
+                          <Button type="submit" loading={busy}>
+                            Confirmar liberação
+                          </Button>
+                        </div>
+                      </form>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Card>
+
         <Card
           title="Pools Boleto Cloud"
           description="Cada pool é uma conta (API Key) no Boleto Cloud. Vincule clientes às licenças; boletos já emitidos ficam na conta de origem se o cliente mudar de pool."
@@ -246,6 +425,7 @@ export function SaasCobranca() {
                         {p.apelido}
                       </span>
                       {selo(p.tem_api_key, 'API Key OK', 'API Key pendente')}
+                      {selo(Boolean(p.tem_conta_token), 'Token emissão OK', 'Token emissão pendente')}
                       {selo(p.ativo, 'Ativo', 'Inativo')}
                     </div>
                     <p className="text-xs text-slate-500">
@@ -336,6 +516,30 @@ export function SaasCobranca() {
                     aria-pressed={mostrarKey}
                   >
                     {mostrarKey ? <IconEyeOff /> : <IconEye />}
+                  </button>
+                }
+              />
+              <Input
+                label={
+                  form.temContaToken
+                    ? 'Token de emissão (deixe em branco para manter)'
+                    : 'Token de emissão de boletos'
+                }
+                type={form.mostrarContaToken ? 'text' : 'password'}
+                value={form.contaToken}
+                onChange={(e) => setForm((f) => ({ ...f, contaToken: e.target.value }))}
+                autoComplete="new-password"
+                placeholder={form.temContaToken ? '••••••••' : 'token da conta no provedor'}
+                hint="Espelhado nas instâncias vinculadas — o cliente não cadastra esse token."
+                endAdornment={
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, mostrarContaToken: !f.mostrarContaToken }))}
+                    className="inline-flex size-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/30 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                    aria-label={form.mostrarContaToken ? 'Ocultar token' : 'Mostrar token'}
+                    aria-pressed={form.mostrarContaToken}
+                  >
+                    {form.mostrarContaToken ? <IconEyeOff /> : <IconEye />}
                   </button>
                 }
               />

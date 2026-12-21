@@ -9,8 +9,9 @@ A geração de boleto no DeskRudder usa o adaptador `ProvedorCobranca` (`backend
 | Onde | O quê | Quem cadastra |
 |------|--------|----------------|
 | Ops (control-plane) | Pool com **API Key** cifrada + vínculo do cliente | SaaS Ops |
-| Instância | **Token da conta bancária** em Configurações → Financeiro → Contas bancárias | Financeiro (`faturamento.politica`) |
-| Instância | Espelho `faturamento_cobranca.api_key_cifrada` | Automático no vínculo (mesmo DB) ou pull |
+| Instância | Espelho `faturamento_cobranca` (API Key + token de conta) | Automático no vínculo / pull do Ops |
+| Instância | Encargos (multa / juros / desconto) em Configurações → Financeiro → Faturamento | `faturamento.politica` |
+| Instância | Contas bancárias (agência/conta/carteira de referência) | Financeiro (`faturamento.politica`) |
 
 ### Pull da API Key (instância remota)
 
@@ -33,7 +34,7 @@ Retorna `tem_api_key`, `pool_apelido`, etc. — nunca a key em claro.
 
 1. Fatura **aprovada** (ou título avulso em aberto).
 2. `POST /v1/faturamento/titulos/{id}/gerar-boleto` (`faturamento.gerar`).
-3. Backend monta o payload com `tokenControleUsuario = desk-titulo-{id}` (idempotência).
+3. Backend monta o payload com `tokenControleUsuario = desk-titulo-{id}` (idempotência) e, se houver política, `boleto.multa` / `boleto.juros` (diário = mensal÷30) / desconto.
 4. Adaptador chama `POST …/boletos` no Boleto Cloud.
 5. Persiste no título: token, linha digitável, código de barras, Pix, status, `boleto_gerado_em`.
 6. Baixa o PDF e anexa como tipo `boleto` na fatura (habilita a trava #1387).
