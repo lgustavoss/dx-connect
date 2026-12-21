@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,7 +17,8 @@ import { TelaTeclado } from '../components/TelaTeclado'
 import { radius, type Cores } from '../lib/brand'
 import { useCores } from '../lib/tema'
 
-export function TrocarSenhaScreen() {
+/** `voluntaria`: aberta pelo Perfil (pode voltar); senão é a troca obrigatória do primeiro acesso. */
+export function TrocarSenhaScreen({ voluntaria = false }: { voluntaria?: boolean }) {
   const styles = usarEstilos()
   const cores = useCores()
   const router = useRouter()
@@ -49,7 +51,12 @@ export function TrocarSenhaScreen() {
     setASalvar(true)
     try {
       await trocarSenha(senhaAtual, senhaNova)
-      router.replace('/chat')
+      if (voluntaria) {
+        Alert.alert('Senha alterada', 'Use a nova senha no próximo acesso.')
+        router.back()
+      } else {
+        router.replace('/chat')
+      }
     } catch (e) {
       setErro(
         e instanceof ApiError ? e.message : 'Não foi possível salvar a nova senha. Tente de novo.',
@@ -73,10 +80,11 @@ export function TrocarSenhaScreen() {
     <TelaTeclado style={styles.root}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
-          <Text style={styles.titulo}>Defina uma nova senha</Text>
+          <Text style={styles.titulo}>{voluntaria ? 'Alterar senha' : 'Defina uma nova senha'}</Text>
           <Text style={styles.subtitulo}>
-            {me?.nome ? `${me.nome}, sua` : 'Sua'} conta ainda usa a senha definida pelo
-            administrador. Troque a senha para continuar no app.
+            {voluntaria
+              ? 'Informe a senha atual e escolha uma nova senha.'
+              : `${me?.nome ? `${me.nome}, sua` : 'Sua'} conta ainda usa a senha definida pelo administrador. Troque a senha para continuar no app.`}
           </Text>
 
           <Text style={styles.label}>Senha atual</Text>
@@ -132,19 +140,21 @@ export function TrocarSenhaScreen() {
             {aSalvar ? (
               <ActivityIndicator color={cores.sobre} />
             ) : (
-              <Text style={styles.botaoTxt}>Salvar e continuar</Text>
+              <Text style={styles.botaoTxt}>{voluntaria ? 'Salvar nova senha' : 'Salvar e continuar'}</Text>
             )}
           </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Sair e trocar a instância"
-            style={styles.botaoSair}
-            onPress={() => void onSair()}
-            disabled={aSalvar || aSair}
-          >
-            <Text style={styles.botaoSairTxt}>Sair e trocar a instância</Text>
-          </Pressable>
+          {voluntaria ? null : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Sair e trocar a instância"
+              style={styles.botaoSair}
+              onPress={() => void onSair()}
+              disabled={aSalvar || aSair}
+            >
+              <Text style={styles.botaoSairTxt}>Sair e trocar a instância</Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
     </TelaTeclado>

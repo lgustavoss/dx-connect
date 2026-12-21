@@ -15,6 +15,9 @@ Versão CalVer (`YY.MM.NNN`) é atribuída automaticamente no deploy de `staging
 
 #### Melhorias
 
+- App Android: o app avisa quando há uma **nova versão do APK** disponível, com botão para baixar e instalar; no Perfil, **Verificar** busca atualização na hora
+- App Android: Perfil reorganizado — cabeçalho compacto, seções com título, **Alterar senha** a qualquer momento e confirmação antes de sair da conta
+- App Android: interruptores desligados ficam visíveis no tema escuro
 - Menu: grupo **Financeiro** no lateral, com **Painel financeiro** e **Faturamento**
 - Financeiro: **Painel financeiro** mostra o resumo do A receber (a vencer, vencido, aging e previsão); a aba A receber do Faturamento fica só com a lista de títulos
 - Faturamento: lista limpa para conferir o mês; **Nova fatura** abre página própria (`/faturamento/nova`), no padrão das demais telas
