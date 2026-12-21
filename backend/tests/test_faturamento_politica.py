@@ -94,6 +94,10 @@ def test_politica_padrao_e_perfil_atual_continua_igual(client, auth_headers):
         "gatilho": "data_inicio",
         "gatilho_dias": 0,
         "proporcional_primeira_fatura": False,
+        "boleto_multa_percentual": None,
+        "boleto_juros_mes_percentual": None,
+        "boleto_desconto_percentual": None,
+        "boleto_desconto_dias_antes": None,
     }
     assert client.get("/v1/faturamento/politica", headers=h_com).status_code == 403
 
