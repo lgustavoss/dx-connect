@@ -12,7 +12,7 @@ pydantic[email]==2.14.4
 pydantic-settings==2.16.4
 PyJWT[crypto]==2.15.1
 cryptography>=51.0.1
-bcrypt>=5.0.0,<6
+bcrypt>=5.1.0,<6
 svix>=2.11.2
 pywebpush==2.5.0
 weasyprint==70.0
